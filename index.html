@@ -158,6 +158,14 @@ label{display:block;font-size:11.5px;font-weight:800;text-transform:uppercase;le
 #batchResult li label{display:flex;gap:10px;align-items:flex-start;margin:0;font-size:14px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer}
 #batchResult input[type=checkbox]{width:22px;height:22px;min-height:0;flex-shrink:0;accent-color:var(--go);margin-top:1px}
 .vol-ok{color:var(--go);font-weight:800}
+#multiResult ul{list-style:none;margin:10px 0;padding:0;display:grid;gap:8px}
+#multiResult li{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+#multiResult li.divergente{background:var(--warn-bg);border-color:#eed9a0}
+#multiResult li label{display:flex;gap:10px;align-items:flex-start;margin:0;font-size:14px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer}
+#multiResult input[type=checkbox]{width:22px;height:22px;min-height:0;flex-shrink:0;accent-color:var(--go);margin-top:1px}
+#multiResult .multi-dock{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:11.5px}
+#multiResult .multi-dock select{min-height:40px;padding:8px 10px;flex:1}
+#multiRegisterBtn{background:var(--go);color:#fff;border:0;border-radius:12px;font-size:15px;font-weight:800;padding:14px 18px;width:100%;margin-top:12px;box-shadow:0 6px 16px rgba(28,124,67,.3)}
 .vol-div{color:var(--warn-ink);font-weight:800}
 
 /* Barra inferior fixa */
@@ -295,6 +303,17 @@ dialog textarea{margin-top:4px}
       <button class="primary" type="submit" id="submitBtn">Registrar pedido</button>
       <button type="button" class="ghost" id="cancelEditBtn" hidden>Cancelar edição</button>
     </form>
+  </section>
+
+  <section class="panel" id="multiPanel">
+    <h2>Registrar vários pedidos</h2>
+    <p class="note" style="margin-top:0">Tire a foto de cada etiqueta — 10 pedidos, 10 fotos — e selecione todas de uma vez. A página lê uma por uma, mostra a revisão com os problemas destacados e registra os marcados de uma só vez.</p>
+    <div class="actions">
+      <button id="multiBtn" type="button">📸 Selecionar fotos das etiquetas</button>
+    </div>
+    <input id="multiInput" type="file" accept="image/*" multiple hidden>
+    <p class="note" id="multiStatus"></p>
+    <div id="multiResult"></div>
   </section>
 
   <section class="panel" id="batchPanel">
@@ -1158,6 +1177,102 @@ async function lerEtiqueta(file){
   else if(lidos.length) st.textContent = 'Li só: ' + lidos.join(' · ') + ' — complete o resto à mão.';
   else { beepErro(); st.textContent = 'Não encontrei pedido nem O.S. na foto. Digite os números à mão.'; }
 }
+// ---- Registrar vários pedidos: uma foto por etiqueta, revisão e registro em leva ----
+let multiItens = [];
+function sugerirDoca(bairro){
+  if(!bairro) return null;
+  const b = BAIRROS.find(x=>x.name.toLowerCase() === String(bairro).trim().toLowerCase());
+  return (b && ZONE_DOCK[b.zone]) || null;
+}
+async function lerVariasEtiquetas(files){
+  const st = $('multiStatus');
+  multiItens = [];
+  $('multiResult').innerHTML = '';
+  let i = 0;
+  for(const file of files){
+    i++;
+    st.textContent = 'Lendo etiqueta ' + i + ' de ' + files.length + '…';
+    try{
+      const [osBar, ach, foto] = await Promise.all([lerCodigoBarras(file), lerTextoEtiqueta(file), comprimirFoto(file)]);
+      if(osBar) ach.os = osBar; // o código de barras é mais confiável que o texto
+      multiItens.push({ ach, foto, dockId: sugerirDoca(ach.bairro) || Number($('dockId').value) || 2 });
+    }catch(e){
+      multiItens.push({ ach:{}, foto:null, dockId: Number($('dockId').value) || 2, erro:true });
+    }
+    mostrarRevisaoVarios();
+  }
+  st.textContent = 'Leitura pronta: ' + multiItens.length + ' etiqueta(s). Confira a revisão — item com problema vem desmarcado — e registre os marcados.';
+}
+function problemaItem(item, idx){
+  const a = item.ach || {};
+  const probs = [];
+  if(item.erro) probs.push('não consegui ler a foto');
+  if(!a.pedido) probs.push('sem nº do pedido');
+  else if(a.pedido.length!==9) probs.push('pedido com ' + a.pedido.length + ' dígitos (certo é 9)');
+  if(!a.os) probs.push('sem O.S.');
+  else if(!osTamanhoCerto(a.os)) probs.push('O.S. com ' + a.os.length + ' dígitos (certo é 6 ou 7)');
+  if(!a.cliente) probs.push('sem cliente');
+  if(!a.volumes) probs.push('sem volumes');
+  const dup = state.orders.find(o=>(a.pedido && o.orderNumber===a.pedido) || (a.os && o.osNumber===a.os));
+  if(dup) probs.push('já registrado (' + dup.clientName + ')');
+  const repetido = multiItens.some((outro,j)=>j<idx && outro.ach && a.pedido && outro.ach.pedido===a.pedido);
+  if(repetido) probs.push('repetido nesta leva');
+  return probs;
+}
+function mostrarRevisaoVarios(){
+  const el = $('multiResult');
+  if(!multiItens.length){ el.innerHTML=''; return; }
+  el.innerHTML = '<ul>' + multiItens.map((item, idx)=>{
+    const a = item.ach || {};
+    const probs = problemaItem(item, idx);
+    const ok = !probs.length;
+    return '<li' + (ok?'':' class="divergente"') + '><div class="lote-row">' +
+      (item.foto ? '<img class="lote-thumb" src="' + item.foto + '" alt="Foto da etiqueta" onclick="verFotoMulti(' + idx + ')">' : '<div class="lote-semfoto">sem foto</div>') +
+      '<label><input type="checkbox" class="multiCheck" value="' + idx + '"' + (ok?' checked':'') + '> <span>' +
+      '<strong>' + esc(a.cliente || '(sem cliente)') + '</strong><br>' +
+      'Pedido ' + esc(a.pedido || '—') + ' · O.S. ' + esc(a.os || '—') + ' · ' + esc(a.volumes || '—') + ' vol.' + (a.bairro ? ' · ' + esc(a.bairro) : '') +
+      (probs.length ? '<br><span class="vol-div">⚠ ' + esc(probs.join(' · ')) + '</span>' : '<br><span class="vol-ok">✓ pronto para registrar</span>') +
+      '</span></label></div>' +
+      '<label class="multi-dock">Doca <select class="multiDock" data-idx="' + idx + '">' + DOCKS.map(d=>'<option value="' + d.id + '"' + (d.id===item.dockId?' selected':'') + '>' + esc(d.name) + ' ' + esc(d.desc) + '</option>').join('') + '</select></label>' +
+      '</li>';
+  }).join('') + '</ul>' +
+  '<button id="multiRegisterBtn" type="button">Registrar os marcados</button>';
+  el.querySelectorAll('.multiDock').forEach(sel=>sel.onchange = e=>{ multiItens[Number(e.target.dataset.idx)].dockId = Number(e.target.value); });
+  $('multiRegisterBtn').onclick = registrarVarios;
+}
+window.verFotoMulti = idx => {
+  const item = multiItens[idx]; if(!item || !item.foto) return;
+  const a = item.ach || {};
+  $('photoViewerImg').src = item.foto;
+  $('photoViewerCaption').textContent = 'Pedido ' + (a.pedido||'—') + ' — ' + (a.cliente||'') + ' · ' + (a.volumes||'—') + ' vol.';
+  $('photoViewer').hidden = false;
+};
+function registrarVarios(){
+  const marcados = [...document.querySelectorAll('.multiCheck:checked')].map(c=>Number(c.value));
+  if(!marcados.length){ $('multiStatus').textContent = 'Nenhum item marcado para registrar.'; return; }
+  const agora = new Date(); agora.setMinutes(agora.getMinutes() - agora.getTimezoneOffset());
+  let registrados = 0;
+  const restantes = [];
+  multiItens.forEach((item, idx)=>{
+    if(!marcados.includes(idx)){ restantes.push(item); return; }
+    const a = item.ach || {};
+    const b = a.bairro ? BAIRROS.find(x=>x.name.toLowerCase() === String(a.bairro).trim().toLowerCase()) : null;
+    state.orders.push({
+      id: Date.now() + idx, osNumber: a.os || '', orderNumber: a.pedido || '',
+      clientName: a.cliente || '', volumes: Number(a.volumes) || 0, pallets: 0,
+      dockId: item.dockId, neighborhood: a.bairro || '', destCity: '', destAccess: '',
+      labelAt: a.labelAt || agora.toISOString().slice(0,16), zone: b ? b.zone : '',
+      conferenteName: a.conferente || '', separadorName: a.separador || '',
+      labelPhoto: item.foto, proofPhoto: null, status: 'na_doca',
+      shippedAt: null, returnReason: '', returnedAt: null, justification: '', justificationAt: null
+    });
+    registrados++;
+  });
+  multiItens = restantes;
+  save(state); render(); mostrarRevisaoVarios();
+  $('multiStatus').textContent = registrados + ' pedido(s) registrado(s).' + (restantes.length ? ' Ficaram ' + restantes.length + ' para conferir ou registrar pelo formulário.' : '');
+  mostrarToast('✅ ' + registrados + ' pedido(s) registrado(s) nas docas.');
+}
 function mostrarRevisaoLote(nums, volsMapa){
   volsMapa = volsMapa || {};
   const encontrados = [], naoEncontrados = [];
@@ -1327,6 +1442,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('pasteLabelText').addEventListener('paste', ()=>{
     setTimeout(()=>{ if(($('pasteLabelText').value || '').trim().length >= 10) preencherDoTextoColado(); }, 60);
   });
+  $('multiBtn').onclick = ()=>{ $('multiInput').click(); };
+  $('multiInput').addEventListener('change', e=>{ const files=[...e.target.files]; e.target.value=''; if(files.length) lerVariasEtiquetas(files); });
   $('scanMapBtn').onclick = ()=>{ $('scanMapInput').click(); };
   $('scanMapInput').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) lerMapa(f); e.target.value=''; });
   $('labelPhoto').addEventListener('change', e=>{

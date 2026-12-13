@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Controle de Docas — Duraes Distribuidora LTDA</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#17181a">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
 <style>
 /* Controle de Docas — layout igual ao app (minimalista, 09/12) */
 :root{
@@ -235,7 +239,7 @@ dialog textarea{margin-top:4px}
       <div class="actions" style="margin-top:8px;">
         <button id="pasteLabelBtn" type="button">📋 Preencher com o texto colado</button>
       </div>
-      <p class="note" id="pasteStatus">Se a foto não ler direito, abra o Google Lens, copie o texto da etiqueta e cole aqui — a página preenche pedido, O.S., cliente, bairro, volumes, data/hora, conferente e separador. Confira tudo antes de registrar.</p>
+      <p class="note" id="pasteStatus">Se a foto não ler direito, abra o Google Lens, copie o texto da etiqueta e cole aqui — os campos preenchem sozinhos ao colar: pedido, O.S., cliente, bairro, volumes, data/hora, conferente e separador. Confira tudo antes de registrar.</p>
       <div id="duplicateWarning" class="alert amber" hidden></div>
       <button class="primary" type="submit" id="submitBtn">Registrar pedido</button>
       <button type="button" class="ghost" id="cancelEditBtn" hidden>Cancelar edição</button>
@@ -297,6 +301,14 @@ dialog textarea{margin-top:4px}
     <select id="setShift">
       <option>Manhã</option><option>Tarde</option><option>Noite</option><option>Integral</option>
     </select>
+    <h3 style="margin-top:16px;">Cópia de segurança</h3>
+    <p class="note">Baixe uma cópia dos pedidos registrados para guardar. Se trocar de celular ou o navegador limpar os dados, restaure por esse arquivo.</p>
+    <div class="actions">
+      <button id="backupBtn" type="button">⬇️ Baixar backup</button>
+      <button id="restoreBtn" type="button">⬆️ Restaurar backup</button>
+    </div>
+    <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+    <p class="note" id="backupStatus"></p>
     <div class="actions"><button class="primary" id="saveSettingsBtn" type="button">Salvar</button><button class="ghost" type="submit">Cancelar</button></div>
   </form>
 </dialog>
@@ -917,6 +929,40 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('bottomScanBtn').onclick = ()=>{ document.getElementById('formPanel').scrollIntoView(); escanearAoVivo(); };
   $('bottomRegisterBtn').onclick = ()=>{ document.getElementById('formPanel').scrollIntoView(); $('osNumber').focus(); };
   $('settingsBtn').onclick = ()=>{ $('setName').value=settings.name; $('setCode').value=settings.code; $('setShift').value=settings.shift; $('settingsDialog').showModal(); };
+  // Cópia de segurança: baixa/restaura pedidos e ajustes em um arquivo.
+  const BACKUP_KEYS = [KEY, SETTINGS_KEY];
+  $('backupBtn').onclick = ()=>{
+    const dados = {};
+    BACKUP_KEYS.forEach(k=>{ try{ dados[k] = JSON.parse(localStorage.getItem(k) || 'null'); }catch(e){ dados[k] = null; } });
+    const pacote = {app:'controle-de-docas', versao:1, exportadoEm:new Date().toISOString(), dados};
+    const blob = new Blob([JSON.stringify(pacote, null, 2)], {type:'application/json'});
+    const a = document.createElement('a');
+    const hoje = new Date(); const dd = String(hoje.getDate()).padStart(2,'0'); const mm = String(hoje.getMonth()+1).padStart(2,'0');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'controle-de-docas-backup-' + hoje.getFullYear() + '-' + mm + '-' + dd + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+    $('backupStatus').textContent = 'Backup baixado. Guarde o arquivo em um lugar seguro.';
+  };
+  $('restoreBtn').onclick = ()=>{ $('restoreInput').click(); };
+  $('restoreInput').addEventListener('change', e=>{
+    const f = e.target.files[0]; e.target.value = '';
+    if(!f) return;
+    const r = new FileReader();
+    r.onload = ()=>{
+      try{
+        const pacote = JSON.parse(r.result);
+        if(!pacote || pacote.app !== 'controle-de-docas' || !pacote.dados) throw new Error('formato');
+        if(!confirm('Restaurar o backup substitui os pedidos atuais pelos do arquivo. Continuar?')) return;
+        BACKUP_KEYS.forEach(k=>{ if(pacote.dados[k] != null) localStorage.setItem(k, JSON.stringify(pacote.dados[k])); });
+        alert('Backup restaurado. A página vai recarregar.');
+        location.reload();
+      }catch(err){
+        $('backupStatus').textContent = 'Não consegui ler esse arquivo. Confira se é o backup do Controle de Docas.';
+      }
+    };
+    r.readAsText(f);
+  });
   $('saveSettingsBtn').onclick = ()=>{ settings.name=$('setName').value.trim()||settings.name; settings.code=$('setCode').value.trim()||settings.code; settings.shift=$('setShift').value; saveSettings(); renderHeader(); $('settingsDialog').close(); };
   $('cancelEditBtn').onclick = ()=>{ editingId=null; document.getElementById('orderForm').reset(); labelPhotoData=null; $('submitBtn').textContent='Registrar pedido'; $('cancelEditBtn').hidden=true; };
   $('bairroFilter').onchange = e => { filter.bairro=e.target.value; renderOrders(); };
@@ -940,7 +986,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('scanLabelInput').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) lerEtiqueta(f); e.target.value=''; });
   // Colar texto da etiqueta (copiado do Google Lens): usa o mesmo parser da
   // leitura por foto, sem precisar de OCR — o Lens lê melhor que a página.
-  $('pasteLabelBtn').onclick = ()=>{
+  function preencherDoTextoColado(){
     const st = $('pasteStatus');
     const texto = ($('pasteLabelText').value || '').trim();
     if(!texto){ st.textContent = 'Cole primeiro o texto copiado do Google Lens no campo acima.'; return; }
@@ -948,7 +994,12 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const lidos = preencherDaEtiqueta(ach);
     if(lidos.length){ st.textContent = 'Preenchido do texto colado: ' + lidos.join(' · ') + '. Confira antes de registrar.'; }
     else { st.textContent = 'Não encontrei pedido, O.S., cliente ou bairro nesse texto. Confira se o texto copiado está completo.'; }
-  };
+  }
+  $('pasteLabelBtn').onclick = preencherDoTextoColado;
+  // Preenche sozinho ao colar: um toque a menos em cada etiqueta.
+  $('pasteLabelText').addEventListener('paste', ()=>{
+    setTimeout(()=>{ if(($('pasteLabelText').value || '').trim().length >= 10) preencherDoTextoColado(); }, 60);
+  });
   $('scanMapBtn').onclick = ()=>{ $('scanMapInput').click(); };
   $('scanMapInput').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) lerMapa(f); e.target.value=''; });
   $('labelPhoto').addEventListener('change', e=>{

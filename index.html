@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de Docas — Duraes Distribuidora LTDA</title>
+<style>
+/* Controle de Docas — layout igual ao app (minimalista, 09/12) */
+:root{
+  --bg:#f3f3f0; --surface:#ffffff; --surface-2:#eeeeea; --ink:#17181a; --muted:#6b6960;
+  --line:#e3e1d9; --accent:#f5b301; --brand-bg:#17181a; --go:#1f7a46;
+  --danger:#b3261e; --alert-bg:#fdecea; --alert-ink:#8c1d18;
+  --warn-bg:#fdf0d0; --warn-ink:#7a4d00; --radius:8px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:Archivo,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer}
+input,select,textarea{font-family:inherit;font-size:14px}
+
+/* Cabeçalho */
+header{background:var(--brand-bg);color:#f7f5ef;position:sticky;top:0;z-index:20}
+.brand{max-width:768px;margin:0 auto;padding:8px 14px;display:flex;align-items:center;gap:10px}
+.logo{width:28px;height:28px;background:var(--accent);color:#17181a;border-radius:6px;display:grid;place-items:center;font-weight:800;font-size:15px;flex-shrink:0}
+.brand-text{min-width:0;flex:1}
+.brand-text h1{margin:0;font-size:13px;font-weight:500;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand-text h1 strong{font-weight:800}
+.brand-text p{margin:1px 0 0;font-size:11px;color:#a9a69b;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--go);flex-shrink:0;animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.header-meta{text-align:right;flex-shrink:0}
+.header-meta span{display:block;font-size:11px;color:#a9a69b}
+.header-meta span b{color:#fff}
+#settingsBtn{background:var(--accent);color:#17181a;border:0;border-radius:6px;font-size:11px;font-weight:700;padding:4px 8px;margin-top:3px}
+.stripe{height:2px;background:var(--accent)}
+
+main{max-width:768px;margin:0 auto;padding:12px 12px 96px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.panel h2{margin:0 0 10px;font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.note{font-size:12px;color:var(--muted);margin:8px 0 0;line-height:1.5}
+.alert{border-radius:var(--radius);padding:12px;margin-bottom:12px;font-size:13px}
+.alert.red{background:var(--alert-bg);color:var(--alert-ink);border:2px solid var(--danger)}
+.alert.amber{background:var(--warn-bg);color:var(--warn-ink);border:1px solid #f0dfad}
+.alert b{text-transform:uppercase}
+.alert .dock-btn{display:block;width:100%;text-align:left;background:transparent;border:0;color:inherit;font-size:13px;font-weight:600;padding:6px 0 0;text-decoration:underline}
+
+/* Resumo do dia */
+.day-summary{font-size:14px;font-weight:600;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.day-summary span{flex:1}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
+.kpi-label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.04em}
+.summary b{display:block;font-size:22px;font-weight:800;font-family:Archivo,system-ui,sans-serif;line-height:1.15}
+.summary b.green{color:var(--go)}
+.kpi-sub{font-size:12px;color:var(--muted)}
+.progress-track{height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:6px}
+.progress-fill{height:100%;background:var(--go);border-radius:99px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.actions-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+button.yellow{background:var(--accent);color:#17181a;border:0;border-radius:8px;font-size:12px;font-weight:700;padding:8px 14px;text-transform:uppercase}
+button.dark{background:var(--brand-bg);color:#f7f5ef;border:0;border-radius:8px;font-size:12px;font-weight:700;padding:8px 14px;text-transform:uppercase}
+button.green{background:var(--go);color:#fff;border:0;border-radius:8px;font-size:13px;font-weight:700;padding:10px 14px;text-transform:uppercase}
+button.green.big,button.dark.big{text-align:left;text-transform:uppercase}
+button.big small{display:block;font-size:11px;font-weight:500;text-transform:none;opacity:.85;margin-top:2px}
+button.primary{background:var(--accent);color:#17181a;border:0;border-radius:8px;font-size:14px;font-weight:700;padding:11px 16px}
+button.ghost{background:transparent;border:1px solid var(--line);border-radius:8px;font-size:13px;padding:9px 12px;color:var(--muted)}
+button.danger{background:transparent;border:1px solid #ebcdcd;color:var(--danger);border-radius:8px;font-size:13px;padding:8px 12px}
+
+/* Faixa de atenção */
+.attention{width:100%;text-align:left;border:0;border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;font-size:13px}
+.attention.amber{background:var(--warn-bg);color:var(--warn-ink)}
+.attention.red{background:var(--alert-bg);color:var(--alert-ink)}
+.attention b{display:block;font-size:13px;text-transform:uppercase}
+.attention span{font-size:14px;font-weight:600}
+
+/* Docas */
+.section-head{display:flex;justify-content:space-between;align-items:baseline;margin:4px 2px 8px}
+.section-head h2{margin:0;font-size:14px;font-weight:700;text-transform:uppercase}
+.docks{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
+.dock{min-width:116px;flex-shrink:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;text-align:left}
+.dock.active{background:var(--accent);border-color:var(--accent)}
+.dock b{display:block;font-size:16px;font-weight:800;text-transform:uppercase}
+.dock small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.dock .mini{height:4px;background:var(--surface-2);border-radius:99px;margin-top:8px;overflow:hidden}
+.dock .mini i{display:block;height:100%;background:var(--accent)}
+
+/* Barra fixa: abas, busca, filtros */
+.sticky-bar{position:sticky;top:0;z-index:10;background:var(--bg);padding:8px 0;margin-bottom:10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.tab{background:#e7e6e1;border:0;border-radius:8px;font-size:13px;font-weight:700;text-transform:uppercase;padding:8px 12px;color:var(--ink)}
+.tab.active{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tab.on{background:var(--accent)}
+.filters-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+input,select,textarea{width:100%;padding:10px 11px;border:1px solid #cfd5d1;border-radius:8px;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#7fb5a8;box-shadow:0 0 0 3px rgba(31,106,90,.08)}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px;color:#3d4a52}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.actions-row{grid-template-columns:1fr}}
+
+/* Cartão de pedido */
+.order{background:#fff;border:1px solid var(--line);border-left:6px solid #c9c7bd;border-radius:8px;padding:10px 12px 12px 12px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.order.stopped2{border-left-color:var(--accent)}
+.order.stopped4{border-left-color:var(--danger);box-shadow:0 0 0 1px rgba(179,38,30,.25)}
+.order.stopped7{border-left-width:10px}
+.order.shipped{border-left-color:var(--go)}
+.order-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.client-btn{background:none;border:0;padding:0;font-size:15px;font-weight:700;text-align:left;color:var(--ink);text-transform:uppercase}
+.vol-box{background:#f0f0ec;border-radius:6px;padding:4px 10px;text-align:center;flex-shrink:0}
+.vol-box b{display:block;font-size:18px;font-weight:800;line-height:1.1}
+.vol-box span{font-size:11px;color:var(--muted)}
+.order-sub{font-size:12.5px;color:var(--muted);margin:4px 0 0}
+.order-meta{font-size:12px;color:var(--muted);margin:6px 0 0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.dock-chip{background:var(--brand-bg);color:#f7f5ef;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:700}
+.badge{display:inline-block;padding:3px 8px;border-radius:5px;font-size:12px;font-weight:700}
+.badge.red{background:var(--alert-bg);color:var(--alert-ink)}
+.badge.green{background:#e7f3ea;color:var(--go)}
+.badge.amber{background:var(--warn-bg);color:var(--warn-ink)}
+.badge.gray{background:#f0f0ec;color:var(--muted)}
+.return-box{background:var(--warn-bg);border-radius:6px;padding:8px 10px;font-size:12px;color:var(--warn-ink);margin-top:8px}
+.photo-sec{background:#f6f6f3;border-radius:6px;padding:8px;margin-top:8px;font-size:14px}
+.photo-sec .thumb{width:44px;height:44px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px}
+.order .actions{margin-top:10px}
+.order .actions button{flex:1;font-size:16px;font-weight:800;text-transform:uppercase;padding:10px}
+.order .actions .ship{background:var(--go);color:#fff;border:0;border-radius:8px}
+.order .actions .edit{background:#fff;border:1px solid var(--line);border-radius:8px;flex:0 0 auto;font-size:13px}
+.order .actions .danger{flex:0 0 auto}
+
+/* Barra inferior fixa */
+.bottom-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:linear-gradient(transparent,var(--bg) 30%);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.bottom-inner{max-width:768px;margin:0 auto;display:flex;gap:8px}
+.bottom-bar button{border-radius:8px;font-size:16px;font-weight:800;text-transform:uppercase;padding:10px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.bottom-bar .scan{flex:1;background:#fff;border:2px solid var(--accent);color:var(--ink)}
+.bottom-bar .register{flex:1.5;background:var(--accent);border:0;color:#17181a}
+dialog{border:1px solid var(--line);border-radius:12px;padding:18px;max-width:92vw;width:420px}
+dialog h3{margin:0 0 10px;font-size:16px}
+dialog textarea{margin-top:4px}
+.hidden{display:none!important}
+
+</style>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">D</div>
+    <div class="brand-text">
+      <h1><strong>DURAES</strong> · Controle de Docas</h1>
+      <p><span class="dot"></span><span id="headerWho">Gerson Fernandes · 413 · Manhã</span></p>
+    </div>
+    <div class="header-meta">
+      <span id="headerClock">—</span>
+      <button id="settingsBtn" type="button">⚙️ Ajustar</button>
+    </div>
+  </div>
+  <div class="stripe"></div>
+</header>
+<main>
+  <div id="daySummary" class="panel day-summary" aria-live="polite"></div>
+  <div id="alertBox"></div>
+
+  <section class="panel">
+    <div class="summary">
+      <div><span class="kpi-label">📦 Nas docas</span><b id="onDockCount">0</b><span class="kpi-sub" id="onDockSub">pedidos</span></div>
+      <div><span class="kpi-label">📦 Volumes</span><b id="onDockVolumes">0</b><span class="kpi-sub">volumes parados</span></div>
+      <div><span class="kpi-label">✅ Saíram hoje</span><b id="shippedToday" class="green">0</b><span class="kpi-sub">embarcados</span></div>
+    </div>
+    <p class="note" id="oldestLine"></p>
+    <div id="progressWrap" hidden>
+      <p class="note" id="progressText"></p>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+    <div class="actions">
+      <button id="listenBtn" type="button" class="yellow">🔊 Ouvir</button>
+      <button id="closeShiftBtn" type="button" class="dark">Fechar meu turno</button>
+    </div>
+    <div id="closingResult"></div>
+  </section>
+
+  <button id="attentionStrip" type="button" class="attention" hidden></button>
+
+  <div class="actions-row">
+    <button id="mapBtn" type="button" class="green big">🗺️ Mapa do motorista <small>Baixa em lote pela foto</small></button>
+    <button id="closeBtn2" type="button" class="dark big">🌙 Fechar meu turno <small>Resumo do dia para amanhã</small></button>
+  </div>
+
+  <section>
+    <div class="section-head"><h2>Docas</h2><span class="note">Toque numa doca para ver só os pedidos dela.</span></div>
+    <div class="docks" id="dockStrip"></div>
+  </section>
+
+  <div class="sticky-bar">
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-status="na_doca" type="button">Nas docas</button>
+      <button class="tab" data-status="embarcado" type="button">Com baixa</button>
+      <button class="tab" data-status="todos" type="button">Todos</button>
+      <button class="tab" id="oldestFirstBtn" type="button" aria-pressed="true">Mais antigos primeiro ✓</button>
+    </div>
+    <input id="search" type="search" placeholder="Buscar por O.S., nº do pedido, cliente, bairro ou cidade">
+    <div class="filters-row">
+      <select id="bairroFilter"><option value="">Todos os bairros</option></select>
+      <select id="cityFilter"><option value="">Todas as cidades destino</option></select>
+    </div>
+  </div>
+
+  <div id="orderList"></div>
+
+  <section class="panel" id="formPanel">
+    <h2>Registrar pedido na doca</h2>
+    <form id="orderForm">
+      <input type="hidden" id="editId">
+      <div class="grid">
+        <div><label for="osNumber">O.S. *</label><input id="osNumber" required inputmode="numeric" placeholder="Ex.: 1180644"></div>
+        <div><label for="orderNumber">Nº do pedido *</label><input id="orderNumber" required inputmode="numeric" placeholder="Ex.: 942025085"></div>
+        <div><label for="clientName">Cliente *</label><input id="clientName" required list="clientList" placeholder="Nome do cliente" autocomplete="off"><datalist id="clientList"></datalist></div>
+        <div><label for="volumes">Volumes (quantidade total) *</label><input id="volumes" type="number" min="1" required placeholder="Ex.: 67 — número da direita de “36 of 67”"></div>
+        <div><label for="destCity">Cidade destino (interior do AM)</label><select id="destCity"><option value="">— sem cidade do interior —</option></select><p class="note" style="margin:0">Barco → Doca 6 Porto · Carro → Doca 7 Rodoviária (a doca muda sozinha).</p></div>
+        <div><label for="dockId">Doca *</label><select id="dockId"></select><p class="note" id="dockSuggestion" hidden></p></div>
+        <div><label for="neighborhood">Bairro</label><input id="neighborhood" list="bairroList" placeholder="Digite as primeiras letras"><datalist id="bairroList"></datalist></div>
+        <div><label for="labelAt">Data e hora da etiqueta *</label><input id="labelAt" type="datetime-local" required></div>
+        <div><label for="zone">Zona / Praça</label><input id="zone" placeholder="Ex.: 23 - Adrianópolis"></div>
+        <div><label for="conferenteName">Conferente (da etiqueta)</label><input id="conferenteName" placeholder="Ex.: 480 - VICTOR DAVID S"></div>
+        <div><label for="separadorName">Separador (da etiqueta)</label><input id="separadorName" placeholder="Ex.: 602 - GABRIEL REYES"></div>
+      </div>
+      <label for="labelPhoto">Foto da etiqueta (opcional — fica salva junto com o pedido)</label>
+      <input id="labelPhoto" type="file" accept="image/*">
+      <div class="actions" style="margin-top:8px;">
+        <button id="scanLabelBtn" type="button">📷 Ler etiqueta da foto</button>
+        <button id="liveScanBtn" type="button">🎥 Escanear ao vivo</button>
+        <button id="stopLiveBtn" type="button" hidden>Parar câmera</button>
+      </div>
+      <video id="liveVideo" autoplay playsinline muted hidden style="width:100%;max-height:260px;background:#111;border-radius:8px;margin-top:8px;"></video>
+      <input id="scanLabelInput" type="file" accept="image/*" capture="environment" hidden>
+      <p class="note" id="scanStatus">A foto lê o código de barras (O.S. na hora) e o texto impresso: pedido, O.S., nome do cliente, bairro, volumes (total do pedido — número da direita de “X of Y”), data/hora da etiqueta e os nomes do conferente e do separador. O texto precisa de internet e pode errar — confira tudo antes de registrar.</p>
+      <label for="pasteLabelText">Colar texto da etiqueta (do Google Lens)</label>
+      <textarea id="pasteLabelText" rows="4" placeholder="Copie o texto no Google Lens e cole aqui — ex.: N.Ped 942025085, O.S. 1180644, CLIENTE: MARIA SILVA, BAIRRO: ADRIANOPOLIS, 36 of 67, 08/12/2026 08:29"></textarea>
+      <div class="actions" style="margin-top:8px;">
+        <button id="pasteLabelBtn" type="button">📋 Preencher com o texto colado</button>
+      </div>
+      <p class="note" id="pasteStatus">Se a foto não ler direito, abra o Google Lens, copie o texto da etiqueta e cole aqui — a página preenche pedido, O.S., cliente, bairro, volumes, data/hora, conferente e separador. Confira tudo antes de registrar.</p>
+      <div id="duplicateWarning" class="alert amber" hidden></div>
+      <button class="primary" type="submit" id="submitBtn">Registrar pedido</button>
+      <button type="button" class="ghost" id="cancelEditBtn" hidden>Cancelar edição</button>
+    </form>
+  </section>
+
+  <section class="panel" id="batchPanel">
+    <h2>Baixa em lote pelo mapa do motorista</h2>
+    <p class="note">Cole os números dos pedidos do mapa, um por linha — ou tire a foto do mapa para ler os números dos pedidos. O sistema dá baixa só nos pedidos que estão na doca. Pedidos não encontrados ficam listados para conferência.</p>
+    <div class="actions" style="margin-bottom:8px;">
+      <button id="scanMapBtn" type="button">📷 Ler mapa por foto</button>
+    </div>
+    <input id="scanMapInput" type="file" accept="image/*" capture="environment" hidden>
+    <p class="note" id="mapScanStatus">A leitura do mapa precisa de internet e pode errar um número — confira a lista antes de dar baixa.</p>
+    <textarea id="batchList" rows="4" placeholder="942025085&#10;942025086"></textarea>
+    <button id="batchBtn" type="button">Dar baixa em lote</button>
+    <div id="batchResult"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Fechamentos de turno salvos</h2>
+    <div id="closingsList"><p class="note">Nenhum fechamento salvo ainda.</p></div>
+  </section>
+
+  <p class="note">Versão independente, sem servidor: os dados ficam só neste navegador (armazenamento local). Começa vazia, sem pedidos registrados.</p>
+</main>
+
+<nav class="bottom-bar">
+  <div class="bottom-inner">
+    <button id="bottomScanBtn" type="button" class="scan">⌖ Escanear</button>
+    <button id="bottomRegisterBtn" type="button" class="register">+ Registrar pedido</button>
+  </div>
+</nav>
+
+<dialog id="returnDialog">
+  <form method="dialog">
+    <h3>Voltar para a doca</h3>
+    <p id="returnText"></p>
+    <label for="returnReason">Motivo — por que a mercadoria não embarcou?</label>
+    <select id="returnReasonQuick">
+      <option value="">Escrever meu motivo…</option>
+      <option>Não coube no caminhão</option>
+      <option>Motorista já tinha saído</option>
+      <option>Faltou volume</option>
+    </select>
+    <textarea id="returnReason" rows="3" placeholder="Ex.: Não coube no caminhão do mapa — ficou para a próxima viagem"></textarea>
+    <div class="actions"><button class="primary" id="confirmReturn" type="button">Confirmar retorno</button><button class="ghost" type="submit">Cancelar</button></div>
+  </form>
+</dialog>
+
+<dialog id="settingsDialog">
+  <form method="dialog">
+    <h3>Conferente e turno</h3>
+    <label for="setName">Nome</label>
+    <input id="setName" type="text">
+    <label for="setCode">Código</label>
+    <input id="setCode" type="text" inputmode="numeric">
+    <label for="setShift">Turno</label>
+    <select id="setShift">
+      <option>Manhã</option><option>Tarde</option><option>Noite</option><option>Integral</option>
+    </select>
+    <div class="actions"><button class="primary" id="saveSettingsBtn" type="button">Salvar</button><button class="ghost" type="submit">Cancelar</button></div>
+  </form>
+</dialog>
+
+<script>
+/* Controle de Docas — versão independente (standalone)
+   Dados salvos apenas no armazenamento local do navegador. Começa vazio. */
+const KEY = 'controleDocasStandaloneV1';
+const DOCKS = [
+  {id:2, name:'Doca 2', desc:'Oeste'}, {id:3, name:'Doca 3', desc:'Sul'},
+  {id:4, name:'Doca 4', desc:'Leste'}, {id:5, name:'Doca 5', desc:'Norte'},
+  {id:6, name:'Doca 6', desc:'Porto'}, {id:7, name:'Doca 7', desc:'Rodoviária'},
+  {id:8, name:'Rua 2', desc:'Rota Especial'},
+];
+const CITIES = [
+  {name:'Alvarães', access:'barco'},
+  {name:'Amaturá', access:'barco'},
+  {name:'Anamã', access:'barco'},
+  {name:'Anori', access:'barco'},
+  {name:'Apuí', access:'barco'},
+  {name:'Atalaia do Norte', access:'barco'},
+  {name:'Autazes', access:'carro'},
+  {name:'Barcelos', access:'barco'},
+  {name:'Barreirinha', access:'barco'},
+  {name:'Benjamin Constant', access:'barco'},
+  {name:'Beruri', access:'barco'},
+  {name:'Boa Vista do Ramos', access:'barco'},
+  {name:'Boca do Acre', access:'barco'},
+  {name:'Borba', access:'barco'},
+  {name:'Caapiranga', access:'barco'},
+  {name:'Canutama', access:'barco'},
+  {name:'Carauari', access:'barco'},
+  {name:'Careiro', access:'carro'},
+  {name:'Careiro da Várzea', access:'carro'},
+  {name:'Coari', access:'barco'},
+  {name:'Codajás', access:'barco'},
+  {name:'Eirunepé', access:'barco'},
+  {name:'Envira', access:'barco'},
+  {name:'Fonte Boa', access:'barco'},
+  {name:'Guajará', access:'barco'},
+  {name:'Humaitá', access:'barco'},
+  {name:'Ipixinuna', access:'barco'},
+  {name:'Iranduba', access:'carro'},
+  {name:'Itacoatiara', access:'carro'},
+  {name:'Itamarati', access:'barco'},
+  {name:'Itapiranga', access:'carro'},
+  {name:'Japurá', access:'barco'},
+  {name:'Juruá', access:'barco'},
+  {name:'Jutaí', access:'barco'},
+  {name:'Lábrea', access:'barco'},
+  {name:'Manacapuru', access:'carro'},
+  {name:'Manaquiri', access:'carro'},
+  {name:'Manicoré', access:'barco'},
+  {name:'Maraã', access:'barco'},
+  {name:'Maués', access:'barco'},
+  {name:'Nhamundá', access:'barco'},
+  {name:'Nova Olinda do Norte', access:'barco'},
+  {name:'Novo Airão', access:'carro'},
+  {name:'Novo Aripuanã', access:'barco'},
+  {name:'Parintins', access:'barco'},
+  {name:'Pauini', access:'barco'},
+  {name:'Presidente Figueiredo', access:'carro'},
+  {name:'Rio Preto da Eva', access:'carro'},
+  {name:'Santa Isabel do Rio Negro', access:'barco'},
+  {name:'Santo Antônio do Içá', access:'barco'},
+  {name:'Silves', access:'carro'},
+  {name:'São Gabriel da Cachoeira', access:'barco'},
+  {name:'São Paulo de Olivença', access:'barco'},
+  {name:'São Sebastião do Uatumã', access:'barco'},
+  {name:'Tabatinga', access:'barco'},
+  {name:'Tapauá', access:'barco'},
+  {name:'Tefé', access:'barco'},
+  {name:'Tonantins', access:'barco'},
+  {name:'Uarini', access:'barco'},
+  {name:'Urucará', access:'barco'},
+  {name:'Urucurituba', access:'barco'}
+];
+const BAIRROS = [
+  // Norte (13)
+  ['Cidade Nova','Norte'],['Novo Aleixo','Norte'],['Cidade de Deus','Norte'],['Nova Cidade','Norte'],
+  ['Lago Azul','Norte'],['Santa Etelvina','Norte'],['Monte das Oliveiras','Norte'],['Colônia Terra Nova','Norte'],
+  ['Colônia Santo Antônio','Norte'],['Parque das Nações','Norte'],['Novo Israel','Norte'],['Terra Nova','Norte'],['Amazonino Mendes','Norte'],
+  // Sul (11)
+  ['Adrianópolis','Sul'],['Aleixo','Sul'],['Cachoeirinha','Sul'],['Centro','Sul'],['Educandos','Sul'],
+  ['Japiim','Sul'],['Morro da Liberdade','Sul'],['Nossa Senhora das Graças','Sul'],['Petrópolis','Sul'],
+  ['Praça 14 de Janeiro','Sul'],['São Francisco','Sul'],
+  // Centro-Sul (9)
+  ['Chapada','Centro-Sul'],['Flores','Centro-Sul'],['Parque 10 de Novembro','Centro-Sul'],['São Geraldo','Centro-Sul'],
+  ['Parque das Laranjeiras','Centro-Sul'],['Bairro da Paz','Centro-Sul'],['Conjunto Jardim Versalhes','Centro-Sul'],
+  ['Conjunto Tocantins','Centro-Sul'],['Conjunto Eldorado','Centro-Sul'],
+  // Centro-Oeste (10)
+  ['Alvorada','Centro-Oeste'],['Dom Pedro','Centro-Oeste'],['Planalto','Centro-Oeste'],['Redenção','Centro-Oeste'],
+  ['Vila da Prata','Centro-Oeste'],['Da Paz','Centro-Oeste'],['Lírio do Vale','Centro-Oeste'],['Tarumã','Centro-Oeste'],
+  ['Tarumã-Açu','Centro-Oeste'],['Ponta Negra','Centro-Oeste'],
+  // Leste (11)
+  ['Jorge Teixeira','Leste'],['São José Operário','Leste'],['Coroado','Leste'],['Distrito Industrial I','Leste'],
+  ['Distrito Industrial II','Leste'],['Mauazinho','Leste'],['Colônia Antônio Aleixo','Leste'],['Puraquequara','Leste'],
+  ['Zumbi dos Palmares','Leste'],['Armando Mendes','Leste'],['Gilberto Mestrinho','Leste'],
+  // Oeste (9)
+  ['Compensa','Oeste'],['Santo Antônio','Oeste'],['São Raimundo','Oeste'],['Glória','Oeste'],['Santo Agostinho','Oeste'],
+  ['Nova Esperança','Oeste'],['Campos Sales','Oeste'],['Presidente Vargas','Oeste'],['São Jorge','Oeste'],
+].map(([name, zone]) => ({name, zone}));
+
+function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || {orders:[], closings:[]}; } catch(e){ return {orders:[], closings:[]}; } }
+function save(state){ localStorage.setItem(KEY, JSON.stringify(state)); }
+let state = load();
+let filter = {status:'na_doca', dockId:null, search:'', bairro:'', city:'', oldestFirst:true, attention:false};
+let editingId = null;
+const SETTINGS_KEY = 'controleDocasSettingsV1';
+function loadSettings(){ try{ return Object.assign({name:'Gerson Fernandes', code:'413', shift:'Manhã'}, JSON.parse(localStorage.getItem(SETTINGS_KEY))||{}); }catch(e){ return {name:'Gerson Fernandes', code:'413', shift:'Manhã'}; } }
+let settings = loadSettings();
+function saveSettings(){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
+function renderHeader(){
+  const now = new Date();
+  const dias = ['dom.','seg.','ter.','qua.','qui.','sex.','sáb.'];
+  const meses = ['jan.','fev.','mar.','abr.','mai.','jun.','jul.','ago.','set.','out.','nov.','dez.'];
+  const hh = String(now.getHours()).padStart(2,'0'), mm = String(now.getMinutes()).padStart(2,'0');
+  $('headerClock').innerHTML = dias[now.getDay()] + ', ' + now.getDate() + ' de ' + meses[now.getMonth()] + ' · <b>' + hh + ':' + mm + '</b>';
+  $('headerWho').textContent = settings.name + ' · ' + settings.code + ' · ' + settings.shift;
+}
+let pendingReturnId = null;
+let labelPhotoData = null;
+
+const $ = id => document.getElementById(id);
+const dockName = id => (DOCKS.find(d=>d.id===id)||{}).name || '';
+const daysStopped = o => Math.floor((Date.now() - new Date(o.labelAt).getTime()) / 86400000);
+const fmtDate = iso => { if(!iso) return ''; const d=new Date(iso); return d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); };
+const todayStr = () => new Date().toISOString().slice(0,10);
+const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Sugestão de doca pelo banco de bairros e cidades cadastrados:
+// bairro da Zona Norte -> Doca 5 Norte; Sul -> Doca 3 Sul; Leste -> Doca 4
+// Leste; Oeste -> Doca 2 Oeste; Centro-Sul -> Doca 3 Sul; Centro-Oeste ->
+// Doca 2 Oeste. Cidade do interior: barco -> Doca 6 Porto, carro -> Doca 7
+// Rodoviária. É só sugestão — a doca só muda se ele tocar em "Usar".
+const ZONE_DOCK = { 'Norte': 5, 'Sul': 3, 'Leste': 4, 'Oeste': 2, 'Centro-Sul': 3, 'Centro-Oeste': 2 };
+function atualizarSugestaoDoca(){
+  const el = $('dockSuggestion'); if(!el) return;
+  const cidade = $('destCity').value;
+  const bairro = $('neighborhood').value.trim();
+  let texto = '', dock = null;
+  if(cidade){
+    const c = CITIES.find(x=>x.name===cidade);
+    if(c){ dock = c.access === 'barco' ? 6 : 7; texto = 'Cidade ' + cidade + ' vai de ' + (c.access === 'barco' ? 'barco' : 'carro') + ' — sugestão: ' + dockName(dock) + ' (' + (c.access === 'barco' ? 'Porto' : 'Rodoviária') + ').'; }
+  } else if(bairro){
+    const b = BAIRROS.find(x=>x.name.toLowerCase() === bairro.toLowerCase());
+    if(b && ZONE_DOCK[b.zone]){ dock = ZONE_DOCK[b.zone]; texto = 'Bairro ' + b.name + ' é da Zona ' + b.zone + ' — sugestão: ' + dockName(dock) + '.'; }
+  }
+  if(!dock || Number($('dockId').value) === dock){ el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = '💡 ' + esc(texto) + ' <button type="button" id="useDockSuggestion">Usar ' + esc(dockName(dock)) + '</button>';
+  const btn = $('useDockSuggestion');
+  if(btn) btn.onclick = ()=>{ $('dockId').value = dock; el.hidden = true; el.innerHTML = ''; };
+}
+
+function init(){
+  renderHeader();
+  setInterval(renderHeader, 60000);
+  $('dockId').innerHTML = DOCKS.map(d=>`<option value="${d.id}">${d.name} — ${d.desc}</option>`).join('');
+  $('bairroList').innerHTML = BAIRROS.map(b=>`<option value="${esc(b.name)}">`).join('');
+  $('bairroFilter').innerHTML = '<option value="">Todos os bairros</option>' + BAIRROS.map(b=>`<option>${esc(b.name)}</option>`).join('');
+  const cityOpts = '<option value="">— sem cidade do interior —</option><optgroup label="Barco — Doca 6 · Porto">' + CITIES.filter(c=>c.access==='barco').map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('') + '</optgroup><optgroup label="Carro — Doca 7 · Rodoviária">' + CITIES.filter(c=>c.access==='carro').map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('') + '</optgroup>';
+  $('destCity').innerHTML = cityOpts;
+  $('cityFilter').innerHTML = '<option value="">Todas as cidades destino</option>' + CITIES.map(c=>`<option>${esc(c.name)}</option>`).join('');
+  render();
+}
+function daySummaryText(){
+  const onDock = state.orders.filter(o=>o.status==='na_doca');
+  const over4 = onDock.filter(o=>daysStopped(o)>=4);
+  const oldest = [...onDock].sort((a,b)=>new Date(a.labelAt)-new Date(b.labelAt))[0];
+  const over2 = onDock.filter(o=>daysStopped(o)>=2);
+  return {onDock, over4, over2, oldest,
+    text: onDock.length
+      ? `Hoje tem ${onDock.length} pedido${onDock.length>1?'s':''} nas docas, ${over4.length} parado${over4.length!==1?'s':''} há mais de 4 dias` +
+        (oldest ? `, e o mais antigo é da ${dockName(oldest.dockId)} — ${oldest.clientName}, parado há ${daysStopped(oldest)} dia${daysStopped(oldest)!==1?'s':''}.` : '.')
+      : 'Hoje não tem pedido nas docas.'};
+}
+function render(){
+  const s = daySummaryText();
+  $('daySummary').innerHTML = `<span>${esc(s.text)}</span><button type="button" class="yellow" id="listenBtn2">Ouvir</button>`;
+  const lb = $('listenBtn2'); if(lb) lb.onclick = ()=>{ const t=daySummaryText(); try{ const u=new SpeechSynthesisUtterance(t.text); u.lang='pt-BR'; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){ alert(t.text); } };
+  const shippedToday = state.orders.filter(o=>o.status==='embarcado' && o.shippedAt && o.shippedAt.slice(0,10)===todayStr()).length;
+  const enteredToday = state.orders.filter(o=>(o.labelAt||'').slice(0,10)===todayStr()).length;
+  $('onDockCount').textContent = s.onDock.length;
+  $('onDockVolumes').textContent = s.onDock.reduce((a,o)=>a+Number(o.volumes||0),0);
+  $('shippedToday').textContent = shippedToday;
+  $('oldestLine').innerHTML = s.oldest ? `Mais antigo na doca: ${esc(s.oldest.clientName)} — etiqueta de ${fmtDate(s.oldest.labelAt)} (há ${daysStopped(s.oldest)} dias)${daysStopped(s.oldest)>7?' — <span style="color:var(--danger);font-weight:700">mais de 1 semana na doca!</span>':''}` : 'Nenhum pedido nas docas.';
+  const pw = $('progressWrap');
+  if(enteredToday>0){ const pct = Math.min(100, Math.round(shippedToday/enteredToday*100)); pw.hidden=false; $('progressText').innerHTML = `Entraram hoje ${enteredToday} · saíram ${shippedToday} · <b style="color:var(--go)">${pct}%</b>`; $('progressFill').style.width = pct+'%'; }
+  else pw.hidden = true;
+  // Alerta vermelho de abertura (só com pedido parado há 4+ dias)
+  const byDock = {};
+  s.onDock.filter(o=>daysStopped(o)>=4).forEach(o=>{ (byDock[o.dockId]=byDock[o.dockId]||[]).push(o); });
+  const box = $('alertBox');
+  if(!Object.keys(byDock).length){ box.innerHTML=''; }
+  else{
+    const overWeek = s.onDock.filter(o=>daysStopped(o)>7).length;
+    box.innerHTML = `<div class="alert red" role="alert"><b>⚠ ${overWeek ? 'Tem pedido parado há mais de 1 semana!' : 'Tem pedido parado há mais de 4 dias!'}</b><br>Resolva estes primeiro — toque numa doca para filtrar só os pedidos dela.` +
+      Object.entries(byDock).map(([dockId, list])=>`<button type="button" class="dock-btn" data-alertdock="${dockId}">${list.length} pedido${list.length>1?'s':''} parado${list.length>1?'s':''} há mais de 4 dias na ${dockName(Number(dockId))}${list.filter(o=>daysStopped(o)>7).length?` — ${list.filter(o=>daysStopped(o)>7).length} há mais de 1 semana!`:''}</button>`).join('') + `</div>`;
+    box.querySelectorAll('[data-alertdock]').forEach(b=>b.onclick=()=>{ filter.dockId=Number(b.dataset.alertdock); filter.status='na_doca'; filter.attention=false; syncTabs(); render(); document.getElementById('orderList').scrollIntoView(); });
+  }
+  // Faixa de atenção (2+ dias; vermelha quando há 4+ dias)
+  const over7 = s.onDock.filter(o=>daysStopped(o)>7).length;
+  const strip = $('attentionStrip');
+  if(!s.over2.length){ strip.hidden = true; }
+  else{
+    strip.hidden = false;
+    strip.className = 'attention ' + (s.over4.length ? 'red' : 'amber');
+    strip.innerHTML = `<b>${s.over2.length} pedido${s.over2.length>1?'s':''} precisa${s.over2.length>1?'m':''} de atenção</b><span>Parados há 2 dias ou mais · ${s.over4.length} há 4 dias ou mais${over7?` · ${over7} passou${over7>1?'aram':''} de 1 semana!`:''} · toque para ver só eles, do mais antigo</span>`;
+  }
+  // Faixa de docas (mini-barra amarela proporcional aos volumes)
+  const maxVol = Math.max(1, ...DOCKS.map(d=>state.orders.filter(o=>o.status==='na_doca'&&o.dockId===d.id).reduce((a,o)=>a+Number(o.volumes||0),0)));
+  $('dockStrip').innerHTML = `<button class="dock ${!filter.dockId?'active':''}" data-dock=""><b>Todas</b><small>${state.orders.filter(o=>o.status==='na_doca').length} pedidos</small><span class="mini"><i style="width:100%"></i></span></button>` +
+    DOCKS.map(d=>{ const n=state.orders.filter(o=>o.status==='na_doca'&&o.dockId===d.id); const v=n.reduce((a,o)=>a+Number(o.volumes||0),0);
+      return `<button class="dock ${filter.dockId===d.id?'active':''}" data-dock="${d.id}"><b>${d.name}</b><small>${d.desc.toUpperCase()}</small><small>${n.length?`${n.length} pedido${n.length>1?'s':''} · ${v} vol.`:'livre'}</small><span class="mini"><i style="width:${Math.round(v/maxVol*100)}%"></i></span></button>`; }).join('');
+  document.querySelectorAll('.dock').forEach(b=>b.onclick=()=>{ const id=b.dataset.dock?Number(b.dataset.dock):null; filter.dockId = (filter.dockId===id)?null:id; filter.status='na_doca'; filter.attention=false; syncTabs(); render(); });
+  // Clientes conhecidos (autocompletar nome + bairro)
+  const seen = new Map();
+  state.orders.forEach(o=>{ if(o.clientName && !seen.has(o.clientName.toUpperCase())) seen.set(o.clientName.toUpperCase(), o); });
+  $('clientList').innerHTML = [...seen.values()].map(o=>`<option value="${esc(o.clientName)}">`).join('');
+  renderOrders(); renderClosings();
+}
+function syncTabs(){ document.querySelectorAll('.tab[data-status]').forEach(t=>t.classList.toggle('active', t.dataset.status===filter.status)); }
+function renderOrders(){
+  let list = [...state.orders];
+  if(filter.status!=='todos') list = list.filter(o=>o.status===filter.status);
+  if(filter.attention) list = list.filter(o=>o.status==='na_doca' && daysStopped(o)>=2);
+  if(filter.dockId) list = list.filter(o=>o.dockId===filter.dockId);
+  if(filter.bairro) list = list.filter(o=>o.neighborhood===filter.bairro);
+  if(filter.city) list = list.filter(o=>o.destCity===filter.city);
+  if(filter.search){ const q=filter.search.toLowerCase(); list=list.filter(o=>[o.osNumber,o.orderNumber,o.clientName,o.neighborhood,o.destCity,o.conferenteName,o.separadorName,o.returnReason].join(' ').toLowerCase().includes(q)); }
+  list.sort((a,b)=> filter.oldestFirst ? new Date(a.labelAt)-new Date(b.labelAt) : new Date(b.labelAt)-new Date(a.labelAt));
+  const el = $('orderList');
+  if(!list.length){ el.innerHTML='<p class="note">Nenhum pedido nesta lista. Começa vazio — registre o primeiro pedido acima.</p>'; return; }
+  el.innerHTML = list.map(o=>{
+    const d = daysStopped(o);
+    const cls = o.status==='embarcado' ? 'shipped' : d>7 ? 'stopped4 stopped7' : d>=4 ? 'stopped4' : d>=2 ? 'stopped2' : '';
+    const badge = o.status==='embarcado' ? `<span class="badge green">Embarcou ${o.shippedAt?fmtDate(o.shippedAt):''}</span>` : d>7 ? `<span class="badge red">Parado há ${d} dias — mais de 1 semana!</span>` : d>=4 ? `<span class="badge red">Parado há ${d} dias</span>` : d>=2 ? `<span class="badge amber">Parado há ${d} dias</span>` : `<span class="badge gray">Parado há ${d} dia${d!==1?'s':''}</span>`;
+    return `<article class="order ${cls}">
+      <div class="order-top">
+        <button type="button" class="client-btn" onclick="editOrder(${o.id})">${esc(o.clientName)}</button>
+        <div class="vol-box"><b>${Number(o.volumes)}</b><span>volumes</span></div>
+      </div>
+      <p class="order-sub">O.S. ${esc(o.osNumber)} · Pedido ${esc(o.orderNumber)}</p>
+      <p class="order-meta"><span class="dock-chip">${esc(dockName(o.dockId))}</span><span>${esc((o.neighborhood||'—').toUpperCase())}</span>${o.destCity?`<span>${esc(o.destCity)} · ${o.destAccess==='barco'?'🚢 Barco':'🚌 Carro'}</span>`:''}<span>Etiqueta: ${fmtDate(o.labelAt)}</span></p>
+      <p style="margin:6px 0 0">${badge}</p>
+      ${o.conferenteName||o.separadorName?`<p class="order-sub">${o.conferenteName?`Conferente: ${esc(o.conferenteName)}`:''}${o.conferenteName&&o.separadorName?' · ':''}${o.separadorName?`Separador: ${esc(o.separadorName)}`:''}</p>`:''}
+      ${o.returnReason?`<div class="return-box"><strong>Voltou para a doca — não embarcou.</strong> Motivo: ${esc(o.returnReason)}${o.returnedAt?` · ${fmtDate(o.returnedAt)}`:''}</div>`:''}
+      ${o.labelPhoto?`<div class="photo-sec"><strong style="font-size:11px;text-transform:uppercase;color:var(--muted)">Foto da etiqueta</strong><br><img class="thumb" src="${o.labelPhoto}" alt="Foto da etiqueta"><span class="note">A foto fica salva com o pedido e vai como prova na baixa.</span></div>`:''}
+      ${o.proofPhoto?`<div class="photo-sec"><strong style="font-size:11px;text-transform:uppercase;color:var(--muted)">Foto de prova da baixa</strong><br><img class="thumb" src="${o.proofPhoto}" alt="Foto da baixa"><span class="note">Foto da etiqueta anexada automaticamente nesta baixa.</span></div>`:''}
+      <div class="actions">
+        ${o.status==='na_doca'
+          ? `<button type="button" class="ship" onclick="shipOrder(${o.id})">Embarcou</button>`
+          : `<button type="button" class="ship" onclick="openReturn(${o.id})">Voltar para a doca</button>`}
+        <button type="button" class="edit" onclick="editOrder(${o.id})">Editar</button>
+        <button type="button" class="danger" onclick="deleteOrder(${o.id})">Excluir</button>
+      </div></article>`;
+  }).join('');
+}
+function renderClosings(){
+  const el = $('closingsList');
+  if(!state.closings.length){ el.innerHTML='<p class="note">Nenhum fechamento salvo ainda.</p>'; return; }
+  el.innerHTML = state.closings.slice().reverse().map(c=>`<p><strong>${esc(c.date)}</strong> — entraram ${c.entered} (${c.enteredVolumes} vol.), embarcaram ${c.shipped} (${c.shippedVolumes} vol.), ficaram ${c.pending} nas docas. Mais antigo: ${esc(c.oldest||'—')}</p>`).join('');
+}
+window.shipOrder = id => {
+  const o = state.orders.find(x=>x.id===id); if(!o) return;
+  o.status='embarcado'; o.shippedAt=new Date().toISOString();
+  if(o.labelPhoto && !o.proofPhoto) o.proofPhoto = o.labelPhoto; // foto da etiqueta anexada automaticamente na baixa
+  o.returnReason=''; o.returnedAt=null; save(state); render();
+};
+window.openReturn = id => { pendingReturnId=id; const o=state.orders.find(x=>x.id===id); $('returnText').textContent=`Pedido ${o.orderNumber} — ${o.clientName}. Escreva por que a mercadoria não embarcou.`; $('returnReason').value=''; $('returnReasonQuick').value=''; $('returnDialog').showModal(); };
+window.editOrder = id => {
+  const o = state.orders.find(x=>x.id===id); if(!o) return;
+  editingId = id;
+  $('osNumber').value = o.osNumber; $('orderNumber').value = o.orderNumber;
+  $('clientName').value = o.clientName; $('volumes').value = o.volumes;
+  $('destCity').value = o.destCity || ''; $('dockId').value = o.dockId;
+  $('neighborhood').value = o.neighborhood || ''; $('labelAt').value = (o.labelAt||'').slice(0,16);
+  $('zone').value = o.zone || ''; $('conferenteName').value = o.conferenteName || ''; $('separadorName').value = o.separadorName || '';
+  labelPhotoData = o.labelPhoto || null;
+  $('submitBtn').textContent = 'Salvar alterações';
+  $('cancelEditBtn').hidden = false;
+  document.getElementById('formPanel').scrollIntoView();
+};
+window.deleteOrder = id => { if(!confirm('Excluir este pedido?')) return; state.orders=state.orders.filter(o=>o.id!==id); save(state); render(); };
+
+
+
+// ---- Som e vibração do scanner ----
+let audioCtx = null;
+function beep(freq, dur){
+  try{
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq || 880; o.type = 'sine';
+    g.gain.setValueAtTime(0.15, audioCtx.currentTime);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + (dur || 0.15));
+  }catch(e){}
+  try{ if(navigator.vibrate) navigator.vibrate(60); }catch(e){}
+}
+function beepErro(){ beep(220, 0.3); try{ if(navigator.vibrate) navigator.vibrate([80,60,80]); }catch(e){} }
+
+// ---- Escanear etiqueta ao vivo (câmera) ----
+// Código de barras lido na hora pelo aparelho; depois UMA foto do quadro
+// é lida para o pedido, igual ao fluxo por foto. Sem internet não lê texto.
+let liveStream = null, liveRaf = null, liveDone = false;
+async function pararLive(){
+  if(liveRaf) cancelAnimationFrame(liveRaf); liveRaf = null;
+  if(liveStream){ liveStream.getTracks().forEach(t=>t.stop()); liveStream = null; }
+  const v = $('liveVideo'); if(v){ v.hidden = true; v.srcObject = null; }
+  $('stopLiveBtn').hidden = true; $('liveScanBtn').hidden = false;
+}
+function abrirFotoEtiqueta(){ try{ $('scanLabelInput').click(); }catch(e){} }
+async function escanearAoVivo(){
+  const st = $('scanStatus');
+  // A câmera ao vivo só funciona numa página aberta em HTTPS. Quando o
+  // arquivo é aberto pelo WhatsApp (endereço content://), o navegador
+  // bloqueia a câmera — nesse caso caímos para a foto, que abre a câmera
+  // do celular do mesmo jeito e lê pedido e O.S.
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    st.textContent = 'A câmera ao vivo não abre por aqui (página aberta pelo WhatsApp). Abri a câmera pela foto — tire a foto da etiqueta que eu leio pedido e O.S. Para o ao vivo funcionar, abra o link da página no Chrome.';
+    abrirFotoEtiqueta(); return;
+  }
+  try{
+    liveStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    try{ const tr = liveStream.getVideoTracks()[0]; if(tr && tr.applyConstraints) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); }catch(e){}
+  }catch(e){
+    st.textContent = 'Não consegui abrir a câmera ao vivo — o navegador bloqueia a câmera quando a página é aberta pelo WhatsApp. Abri a câmera pela foto — tire a foto da etiqueta. Para o ao vivo funcionar, abra o link da página no Chrome e permita a câmera.';
+    abrirFotoEtiqueta(); return;
+  }
+  liveDone = false;
+  const v = $('liveVideo'); v.srcObject = liveStream; v.hidden = false;
+  $('liveScanBtn').hidden = true; $('stopLiveBtn').hidden = false;
+  st.textContent = 'Aponte a câmera para o código de barras da etiqueta…';
+  const det = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['code_128','code_39','ean_13','ean_8','upc_a'] }) : null;
+  async function loop(){
+    if(!liveStream || liveDone) return;
+    try{
+      if(det){
+        const codes = await det.detect(v);
+        for(const c of codes){
+          const os = osFromBarcode(c.rawValue);
+          if(os){
+            liveDone = true;
+            $('osNumber').value = os; beep(880, 0.15);
+            st.textContent = 'O.S. ' + os + ' lida. Tirando uma foto da etiqueta para ler o pedido, o cliente, os volumes e a data…';
+            const cv = document.createElement('canvas');
+            const fw = Math.min(v.videoWidth, 1400), fh = Math.round(v.videoHeight * fw / v.videoWidth);
+            cv.width = fw; cv.height = fh;
+            cv.getContext('2d').drawImage(v, 0, 0, fw, fh);
+            const blob = await new Promise(res=>cv.toBlob(res, 'image/jpeg', 0.9));
+            pararLive();
+            if(blob){
+              salvarFotoEtiqueta(blob);
+              let ach = { pedido: '', os: os };
+              try{ ach = await lerTextoEtiqueta(blob); }catch(e){}
+              ach.os = os;
+              ach.os = os;
+              const lidos = preencherDaEtiqueta(ach);
+              if(ach.pedido){ st.textContent = 'Lido ao vivo: ' + lidos.join(' · ') + '. Confira antes de registrar.'; }
+              else { beepErro(); st.textContent = 'O.S. ' + os + ' lida, mas não achei o pedido na foto. Digite o pedido à mão.'; }
+            }
+            return;
+          }
+        }
+      } else {
+        st.textContent = 'Este aparelho não lê código de barras ao vivo. Toque em “Parar câmera” e use a foto.';
+      }
+    }catch(e){}
+    liveRaf = requestAnimationFrame(loop);
+  }
+  loop();
+}
+
+// ---- Leitura por foto (etiqueta e mapa) ----
+// Código de barras lê a O.S. no aparelho, sem internet. O texto impresso é
+// lido com Tesseract.js (precisa de internet) — mesmo padrão já testado no
+// Controle de Erros: só valem números com rótulo (pedido / O.S.), nunca
+// números soltos da etiqueta, e o pedido branco sobre preto é tentado de
+// novo com a imagem invertida.
+function osFromBarcode(code){
+  const d = String(code||'').replace(/\D/g,'');
+  const m = /^0{3}(\d{7})\d+$/.exec(d);
+  return m ? m[1] : '';
+}
+function limparNomeEtiqueta(s){
+  return String(s||'').replace(/\s*(conferente|separador|pra[çc]a|bairro|o\.?\s*s\.?\b|n\.?\s*ped\.?\b|data|volumes?).*/i, '').replace(/[^A-Za-zÀ-ú0-9 .'\-]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function parseEtiquetaTexto(texto){
+  const t = String(texto||'').replace(/0\.\s*S/g,'O.S').replace(/\b0S\b/g,'OS');
+  const ped = /(?:n\.?\s*ped\.?|pedido|ped\.?)\s*[:#\-]?\s*(\d{6,})/i.exec(t);
+  const os = /(?:O\.?\s*S\.?|\bOS\b|ordem de servi\w*)\s*[:#\-]?\s*(\d{5,})/i.exec(t);
+  let pedido = ped ? ped[1] : '';
+  if(!pedido){
+    // O número do pedido fica em negrito branco sobre preto e o rótulo
+    // "N.Ped" nem sempre sai junto no texto: o pedido é o único número
+    // de 9 dígitos da etiqueta (a O.S. tem 7, o resto é menor).
+    const solto = /\b(\d{9})\b/.exec(t);
+    if(solto) pedido = solto[1];
+  }
+  // Cliente: linha "CLIENTE: NOME" (ou "CLIENTE NOME")
+  let cliente = '';
+  const cli = /cliente\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
+  if(cli){ cliente = limparNomeEtiqueta(cli[1]); }
+  // Bairro: linha "BAIRRO: ADRIANOPOLIS"
+  let bairro = '';
+  const bai = /bairro\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
+  if(bai){ bairro = limparNomeEtiqueta(bai[1]); }
+  // Volumes: total é o número da direita de "X of Y" (ex.: "82 of 83" = 83 vol.)
+  let volumes = '';
+  const vol = /(\d{1,4})\s*(?:of|de)\s*(\d{1,4})/i.exec(t);
+  if(vol) volumes = vol[2];
+  // Data e hora da etiqueta: "08/12/2026 08:29" -> "2026-12-08T08:29"
+  let labelAt = '';
+  const dt = /(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::\d{2})?/.exec(t);
+  if(dt) labelAt = dt[3] + '-' + dt[2] + '-' + dt[1] + 'T' + String(dt[4]).padStart(2, '0') + ':' + dt[5];
+  // Separador e conferente: "Separador: 623 - RANOR DUARTE C" / "Conferente: 480 - VICTOR DAVID S"
+  let separador = '', conferente = '';
+  const sep = /separador\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
+  if(sep){ separador = limparNomeEtiqueta(sep[1]); }
+  const conf = /conferente\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
+  if(conf){ conferente = limparNomeEtiqueta(conf[1]); }
+  return { pedido: pedido, os: os ? os[1] : '', cliente: cliente, bairro: bairro, volumes: volumes, labelAt: labelAt, separador: separador, conferente: conferente };
+}
+function preencherDaEtiqueta(ach){
+  if(ach.os) $('osNumber').value = ach.os;
+  if(ach.pedido) $('orderNumber').value = ach.pedido;
+  if(ach.cliente) $('clientName').value = ach.cliente;
+  if(ach.bairro) $('neighborhood').value = ach.bairro;
+  if(ach.volumes) $('volumes').value = ach.volumes;
+  if(ach.labelAt) $('labelAt').value = ach.labelAt;
+  if(ach.separador) $('separadorName').value = ach.separador;
+  if(ach.conferente) $('conferenteName').value = ach.conferente;
+  atualizarSugestaoDoca();
+  const lidos = [];
+  if(ach.pedido) lidos.push('pedido ' + ach.pedido);
+  if(ach.os) lidos.push('O.S. ' + ach.os);
+  if(ach.cliente) lidos.push(ach.cliente);
+  if(ach.bairro) lidos.push('bairro ' + ach.bairro);
+  if(ach.volumes) lidos.push(ach.volumes + ' vol.');
+  if(ach.labelAt) lidos.push('etiqueta ' + ach.labelAt.slice(8,10) + '/' + ach.labelAt.slice(5,7) + '/' + ach.labelAt.slice(0,4) + ' ' + ach.labelAt.slice(11,16));
+  if(ach.separador) lidos.push('sep. ' + ach.separador);
+  if(ach.conferente) lidos.push('conf. ' + ach.conferente);
+  return lidos;
+}
+// ---- Leitura rápida: um só motor de OCR reutilizado + imagem reduzida ----
+// Antes, cada leitura criava um motor novo e baixava de novo os dados do
+// português (o passo mais lento). Agora o motor é criado uma vez, aquecido
+// em segundo plano ao abrir a página, e reutilizado em todas as leituras.
+// A imagem também é reduzida (máx. 1400px) e passada para cinza com mais
+// contraste antes do OCR: lê mais rápido e erra menos.
+let ocrWorker = null, ocrWorkerPromise = null;
+function getOcrWorker(){
+  if(ocrWorker) return Promise.resolve(ocrWorker);
+  if(!ocrWorkerPromise){
+    ocrWorkerPromise = (async()=>{
+      const w = await Tesseract.createWorker('por', 1);
+      await w.setParameters({ tessedit_pageseg_mode: '6' });
+      ocrWorker = w; return w;
+    })().catch(e=>{ ocrWorkerPromise = null; throw e; });
+  }
+  return ocrWorkerPromise;
+}
+async function ocrComWorker(blob, psm){
+  try{
+    const w = await getOcrWorker();
+    await w.setParameters({ tessedit_pageseg_mode: String(psm || 6) });
+    const r = await w.recognize(blob); return (r && r.data && r.data.text) || '';
+  }catch(e){ const r = await Tesseract.recognize(blob, 'por', { tessedit_pageseg_mode: String(psm || 6) }); return (r && r.data && r.data.text) || ''; }
+}
+async function prepararImagem(file, opts){
+  opts = opts || {};
+  const bmp = await createImageBitmap(file);
+  // Foto pequena (texto miúdo) é ampliada até 1400px; foto grande é
+  // reduzida até 1800px. Texto muito pequeno é o que mais faz o OCR errar.
+  let scale = 1;
+  if(bmp.width < 1400) scale = Math.min(2, 1400 / bmp.width);
+  else if(bmp.width > 1800) scale = 1800 / bmp.width;
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(bmp.width * scale)); cv.height = Math.max(1, Math.round(bmp.height * scale));
+  const ctx = cv.getContext('2d'); ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+  const img = ctx.getImageData(0, 0, cv.width, cv.height);
+  const n = cv.width * cv.height;
+  const g = new Uint8ClampedArray(n);
+  for(let j=0, i=0; j<n; j++, i+=4){ g[j] = 0.299*img.data[i] + 0.587*img.data[i+1] + 0.114*img.data[i+2]; }
+  if(opts.binarizar){
+    // Limiar de Otsu: separa texto e fundo em preto e branco puros.
+    // É o pré-processamento que mais melhora a precisão em foto de etiqueta.
+    const hist = new Array(256).fill(0);
+    for(let j=0;j<n;j++) hist[g[j]]++;
+    let sum = 0; for(let i=0;i<256;i++) sum += i*hist[i];
+    let sumB=0, wB=0, melhor=0, limiar=128;
+    for(let i=0;i<256;i++){
+      wB += hist[i]; if(!wB) continue;
+      const wF = n - wB; if(!wF) break;
+      sumB += i*hist[i];
+      const mB = sumB/wB, mF = (sum-sumB)/wF;
+      const v = wB*wF*(mB-mF)*(mB-mF);
+      if(v > melhor){ melhor = v; limiar = i; }
+    }
+    for(let j=0;j<n;j++){ const v = g[j] > limiar ? 255 : 0; const p=j*4; img.data[p]=img.data[p+1]=img.data[p+2]=v; }
+  } else {
+    for(let j=0;j<n;j++){
+      let v = opts.inverter ? 255 - g[j] : (g[j]-128)*1.4+128;
+      v = v < 0 ? 0 : v > 255 ? 255 : v;
+      const p=j*4; img.data[p]=img.data[p+1]=img.data[p+2]=v;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return new Promise(res=>cv.toBlob(res, 'image/jpeg', 0.92));
+}
+// Tentativa 0 = normal (PSM 6); 1 = invertida, para o pedido branco sobre
+// preto (PSM 6); 2 = binarizada em preto e branco puro (PSM 11, texto espalhado).
+async function ocrTexto(file, tentativa){
+  if(tentativa === 1){ const blob = await prepararImagem(file, { inverter: true }); return ocrComWorker(blob, 6); }
+  if(tentativa === 2){ const blob = await prepararImagem(file, { binarizar: true }); return ocrComWorker(blob, 11); }
+  const blob = await prepararImagem(file, { cinza: true }); return ocrComWorker(blob, 6);
+}
+// Lê a etiqueta em até 3 tentativas e junta os campos: cada tentativa pode
+// acertar um campo que a outra errou. Para cedo quando já achou o essencial.
+function pontuarLeitura(a){ return ['pedido','os','cliente','bairro','volumes','labelAt','separador','conferente'].filter(k=>a[k]).length; }
+function mesclarLeitura(base, nova){
+  const out = Object.assign({}, base);
+  for(const k of ['pedido','os','cliente','bairro','volumes','labelAt','separador','conferente']){ if(!out[k] && nova[k]) out[k] = nova[k]; }
+  return out;
+}
+async function lerTextoEtiqueta(file){
+  let melhor = { pedido:'', os:'', cliente:'', bairro:'', volumes:'', labelAt:'', separador:'', conferente:'' };
+  for(let t=0; t<3; t++){
+    let texto = '';
+    try{ texto = await ocrTexto(file, t); }catch(e){ continue; }
+    melhor = mesclarLeitura(melhor, parseEtiquetaTexto(texto));
+    if(pontuarLeitura(melhor) >= 8) break;
+    if(t === 0 && melhor.pedido && melhor.os && melhor.cliente) break;
+  }
+  return melhor;
+}
+async function lerCodigoBarras(file){
+  try{
+    if(!('BarcodeDetector' in window)) return '';
+    const det = new BarcodeDetector({ formats: ['code_128','code_39','ean_13','ean_8','upc_a','qr_code'] });
+    const bmp = await createImageBitmap(file);
+    const codes = await det.detect(bmp);
+    for(const c of codes){ const os = osFromBarcode(c.rawValue); if(os) return os; }
+  }catch(e){}
+  return '';
+}
+function salvarFotoEtiqueta(file){
+  const r = new FileReader(); r.onload = ()=>{ labelPhotoData = r.result; }; r.readAsDataURL(file);
+}
+async function lerEtiqueta(file){
+  const st = $('scanStatus');
+  st.textContent = 'Lendo a etiqueta…';
+  salvarFotoEtiqueta(file);
+  st.textContent = 'Lendo o código de barras e o texto da etiqueta…';
+  let os = '', ach = { pedido: '', os: '' };
+  try{
+    const [osBar, achTexto] = await Promise.all([lerCodigoBarras(file), lerTextoEtiqueta(file)]);
+    os = osBar || '';
+    ach = achTexto;
+    if(os) ach.os = os; // o código de barras é mais confiável que o texto
+    if(os){ $('osNumber').value = os; }
+  }catch(e){ st.textContent = 'Não consegui ler o texto (precisa de internet). Confira e digite os números.'; return; }
+  const lidos = preencherDaEtiqueta(ach);
+  if(ach.os && ach.pedido){ beep(880, 0.15); st.textContent = 'Lido: ' + lidos.join(' · ') + '. Confira antes de registrar.'; }
+  else if(lidos.length) st.textContent = 'Li só: ' + lidos.join(' · ') + ' — complete o resto à mão.';
+  else { beepErro(); st.textContent = 'Não encontrei pedido nem O.S. na foto. Digite os números à mão.'; }
+}
+function mostrarRevisaoLote(nums){
+  const encontrados = [], naoEncontrados = [];
+  nums.forEach(n=>{
+    const o = state.orders.find(x=>x.orderNumber===n && x.status==='na_doca');
+    if(o) encontrados.push(o); else naoEncontrados.push(n);
+  });
+  let h = '';
+  if(encontrados.length){
+    h += '<p><strong>Encontrados na doca (' + encontrados.length + '):</strong></p><ul>' +
+      encontrados.map(o=>'<li><label><input type="checkbox" class="loteCheck" value="' + esc(o.orderNumber) + '" checked> Pedido ' + esc(o.orderNumber) + ' — ' + esc(o.clientName) + ' · ' + esc(o.volumes) + ' vol. · ' + esc(dockName(o.dockId)) + '</label></li>').join('') + '</ul>' +
+      '<button id="batchCheckedBtn" type="button">Dar baixa nos marcados</button>';
+  }
+  if(naoEncontrados.length) h += '<p class="note">Não encontrados / já embarcados: ' + esc(naoEncontrados.join(', ')) + '</p>';
+  if(!encontrados.length && !naoEncontrados.length) h = '<p class="note">Nenhum pedido na lista.</p>';
+  $('batchResult').innerHTML = h;
+  const btn = $('batchCheckedBtn');
+  if(btn) btn.onclick = ()=>{
+    const marcados = Array.from(document.querySelectorAll('.loteCheck:checked')).map(c=>c.value);
+    let shipped = 0;
+    marcados.forEach(n=>{ const o = state.orders.find(x=>x.orderNumber===n && x.status==='na_doca');
+      if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); if(o.labelPhoto && !o.proofPhoto) o.proofPhoto=o.labelPhoto; shipped++; } });
+    save(state); render();
+    $('batchResult').innerHTML = '<p><strong>' + shipped + ' pedido(s) com baixa.</strong></p>';
+  };
+}
+async function lerMapa(file){
+  const st = $('mapScanStatus');
+  st.textContent = 'Lendo o mapa… pode levar alguns segundos.';
+  try{
+    let texto = await ocrTexto(file, false);
+    let nums = Array.from(new Set((texto.match(/\b\d{9}\b/g) || [])));
+    if(nums.length < 1){ texto = await ocrTexto(file, true); nums = Array.from(new Set((texto.match(/\b\d{9}\b/g) || []))); }
+    if(!nums.length){ st.textContent = 'Não encontrei números de pedido no mapa. Digite ou cole os números na lista.'; return; }
+    $('batchList').value = nums.join('\n');
+    st.textContent = 'Encontrei ' + nums.length + ' número(s) de pedido. Confira a lista abaixo e toque em “Dar baixa em lote”.';
+    mostrarRevisaoLote(nums);
+  }catch(e){ st.textContent = 'Não consegui ler o mapa (precisa de internet). Cole os números na lista.'; }
+}
+
+document.addEventListener('DOMContentLoaded', ()=>{
+  init();
+  setTimeout(()=>{ getOcrWorker().catch(()=>{}); }, 1500); // aquece o OCR em segundo plano
+  document.querySelectorAll('.tab[data-status]').forEach(t=>t.onclick=()=>{ filter.status=t.dataset.status; syncTabs(); render(); });
+  $('oldestFirstBtn').onclick = e => { filter.oldestFirst=!filter.oldestFirst; e.currentTarget.textContent = filter.oldestFirst ? 'Mais antigos primeiro ✓' : 'Mais recentes primeiro ✓'; e.currentTarget.setAttribute('aria-pressed', filter.oldestFirst); render(); };
+  $('search').oninput = e => { filter.search=e.target.value; renderOrders(); };
+  $('attentionStrip').onclick = ()=>{ filter.attention=!filter.attention; filter.status='na_doca'; syncTabs(); render(); document.getElementById('orderList').scrollIntoView(); };
+  $('mapBtn').onclick = ()=>{ document.getElementById('batchPanel').scrollIntoView(); };
+  $('closeBtn2').onclick = ()=>{ $('closeShiftBtn').click(); };
+  $('bottomScanBtn').onclick = ()=>{ document.getElementById('formPanel').scrollIntoView(); escanearAoVivo(); };
+  $('bottomRegisterBtn').onclick = ()=>{ document.getElementById('formPanel').scrollIntoView(); $('osNumber').focus(); };
+  $('settingsBtn').onclick = ()=>{ $('setName').value=settings.name; $('setCode').value=settings.code; $('setShift').value=settings.shift; $('settingsDialog').showModal(); };
+  $('saveSettingsBtn').onclick = ()=>{ settings.name=$('setName').value.trim()||settings.name; settings.code=$('setCode').value.trim()||settings.code; settings.shift=$('setShift').value; saveSettings(); renderHeader(); $('settingsDialog').close(); };
+  $('cancelEditBtn').onclick = ()=>{ editingId=null; document.getElementById('orderForm').reset(); labelPhotoData=null; $('submitBtn').textContent='Registrar pedido'; $('cancelEditBtn').hidden=true; };
+  $('bairroFilter').onchange = e => { filter.bairro=e.target.value; renderOrders(); };
+  $('destCity').addEventListener('change', e=>{
+    const c = CITIES.find(x=>x.name===e.target.value); if(!c){ atualizarSugestaoDoca(); return; }
+    $('dockId').value = c.access==='barco' ? 6 : 7;
+    atualizarSugestaoDoca();
+  });
+  $('neighborhood').addEventListener('input', ()=>atualizarSugestaoDoca());
+  $('neighborhood').addEventListener('change', ()=>atualizarSugestaoDoca());
+  $('cityFilter').addEventListener('change', e=>{ filter.city=e.target.value; renderOrders(); });
+  $('clientName').addEventListener('change', e=>{
+    const hit = state.orders.find(o=>o.clientName.toLowerCase()===e.target.value.trim().toLowerCase());
+    if(hit && hit.neighborhood) $('neighborhood').value = hit.neighborhood;
+    if(hit && hit.destCity){ $('destCity').value = hit.destCity; $('destCity').dispatchEvent(new Event('change')); }
+    atualizarSugestaoDoca();
+  });
+  $('scanLabelBtn').onclick = ()=>{ $('scanLabelInput').click(); };
+  $('liveScanBtn').onclick = ()=>{ escanearAoVivo(); };
+  $('stopLiveBtn').onclick = ()=>{ pararLive(); $('scanStatus').textContent = 'Câmera parada. Use a foto se preferir.'; };
+  $('scanLabelInput').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) lerEtiqueta(f); e.target.value=''; });
+  // Colar texto da etiqueta (copiado do Google Lens): usa o mesmo parser da
+  // leitura por foto, sem precisar de OCR — o Lens lê melhor que a página.
+  $('pasteLabelBtn').onclick = ()=>{
+    const st = $('pasteStatus');
+    const texto = ($('pasteLabelText').value || '').trim();
+    if(!texto){ st.textContent = 'Cole primeiro o texto copiado do Google Lens no campo acima.'; return; }
+    const ach = parseEtiquetaTexto(texto);
+    const lidos = preencherDaEtiqueta(ach);
+    if(lidos.length){ st.textContent = 'Preenchido do texto colado: ' + lidos.join(' · ') + '. Confira antes de registrar.'; }
+    else { st.textContent = 'Não encontrei pedido, O.S., cliente ou bairro nesse texto. Confira se o texto copiado está completo.'; }
+  };
+  $('scanMapBtn').onclick = ()=>{ $('scanMapInput').click(); };
+  $('scanMapInput').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) lerMapa(f); e.target.value=''; });
+  $('labelPhoto').addEventListener('change', e=>{
+    const f=e.target.files[0]; if(!f){ labelPhotoData=null; return; }
+    const r=new FileReader(); r.onload=()=>{ labelPhotoData=r.result; }; r.readAsDataURL(f);
+  });
+  $('orderForm').addEventListener('submit', e=>{
+    e.preventDefault();
+    const os=$('osNumber').value.trim(), ped=$('orderNumber').value.trim();
+    const dup = state.orders.find(o=>o.osNumber===os || o.orderNumber===ped);
+    const warn=$('duplicateWarning');
+    if(dup && !e.submitter?.dataset?.confirmed){
+      warn.hidden=false; warn.innerHTML=`<strong>Atenção — possível duplicata:</strong> já existe O.S. ${esc(dup.osNumber)} / pedido ${esc(dup.orderNumber)} — ${esc(dup.clientName)} (${esc(dockName(dup.dockId))}). Clique em Registrar pedido de novo para confirmar que é outro pedido.`;
+      e.submitter.dataset.confirmed='1'; return;
+    }
+    warn.hidden=true;
+    if(editingId){
+      const o = state.orders.find(x=>x.id===editingId);
+      if(o){ Object.assign(o, {osNumber:os, orderNumber:ped, clientName:$('clientName').value.trim(),
+        volumes:Number($('volumes').value), dockId:Number($('dockId').value), neighborhood:$('neighborhood').value.trim(),
+        destCity:$('destCity').value, destAccess:(CITIES.find(x=>x.name===$('destCity').value)||{}).access||'',
+        labelAt:$('labelAt').value, zone:$('zone').value.trim(), conferenteName:$('conferenteName').value.trim(),
+        separadorName:$('separadorName').value.trim(), labelPhoto:labelPhotoData}); }
+      save(state); e.target.reset(); labelPhotoData=null; editingId=null;
+      $('submitBtn').textContent = 'Registrar pedido'; $('cancelEditBtn').hidden = true; render();
+      alert('Pedido atualizado.');
+      return;
+    }
+    const order={ id: Date.now(), osNumber:os, orderNumber:ped, clientName:$('clientName').value.trim(),
+      volumes:Number($('volumes').value), dockId:Number($('dockId').value), neighborhood:$('neighborhood').value.trim(),
+      destCity:$('destCity').value, destAccess:(CITIES.find(x=>x.name===$('destCity').value)||{}).access||'',
+      labelAt:$('labelAt').value, zone:$('zone').value.trim(), conferenteName:$('conferenteName').value.trim(),
+      separadorName:$('separadorName').value.trim(), labelPhoto:labelPhotoData, proofPhoto:null,
+      status:'na_doca', shippedAt:null, returnReason:'', returnedAt:null };
+    state.orders.push(order); save(state); e.target.reset(); labelPhotoData=null; render();
+    alert('Pedido registrado na doca.');
+  });
+  $('batchBtn').onclick = ()=>{
+    const nums = $('batchList').value.split(/\s+/).map(s=>s.trim()).filter(Boolean);
+    let shipped=0; const notFound=[];
+    nums.forEach(n=>{ const o=state.orders.find(x=>x.orderNumber===n && x.status==='na_doca');
+      if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); if(o.labelPhoto && !o.proofPhoto) o.proofPhoto=o.labelPhoto; shipped++; }
+      else notFound.push(n); });
+    save(state); render();
+    $('batchResult').innerHTML=`<p><strong>${shipped} pedido(s) com baixa.</strong>${notFound.length?` Não encontrados / já embarcados: ${esc(notFound.join(', '))}`:''}</p>`;
+  };
+  $('listenBtn').onclick = ()=>{
+    const s=daySummaryText();
+    try{ const u=new SpeechSynthesisUtterance(s.text); u.lang='pt-BR'; speechSynthesis.cancel(); speechSynthesis.speak(u); }
+    catch(e){ alert(s.text); }
+  };
+  $('closeShiftBtn').onclick = ()=>{
+    const onDock=state.orders.filter(o=>o.status==='na_doca');
+    const today=todayStr();
+    const entered=state.orders.filter(o=>(o.labelAt||'').slice(0,10)===today).length;
+    const shipped=state.orders.filter(o=>o.status==='embarcado' && o.shippedAt && o.shippedAt.slice(0,10)===today).length;
+    const oldest=[...onDock].sort((a,b)=>new Date(a.labelAt)-new Date(b.labelAt))[0];
+    const c={ date: today, entered, enteredVolumes: state.orders.filter(o=>(o.labelAt||'').slice(0,10)===today).reduce((a,o)=>a+Number(o.volumes||0),0),
+      shipped, shippedVolumes: state.orders.filter(o=>o.status==='embarcado' && o.shippedAt && o.shippedAt.slice(0,10)===today).reduce((a,o)=>a+Number(o.volumes||0),0),
+      pending:onDock.length, oldest: oldest?`${oldest.clientName} — ${fmtDate(oldest.labelAt)}`:'' };
+    state.closings.push(c); save(state); render();
+    const textoZap = 'Fechamento do turno — Controle de Docas (' + today + ')\nEntraram: ' + c.entered + ' pedidos (' + c.enteredVolumes + ' vol.)\nEmbarcaram: ' + c.shipped + ' (' + c.shippedVolumes + ' vol.)\nFicaram nas docas: ' + c.pending + (c.oldest ? '\nMais antigo: ' + c.oldest : '');
+    $('closingResult').innerHTML=`<p><strong>Fechamento salvo.</strong> Entraram ${c.entered} (${c.enteredVolumes} vol.), embarcaram ${c.shipped} (${c.shippedVolumes} vol.), ficaram ${c.pending} nas docas. Nenhum pedido foi alterado ou apagado.</p><p><a href="https://wa.me/?text=${encodeURIComponent(textoZap)}" target="_blank" rel="noopener"><button type="button">📱 Compartilhar fechamento no WhatsApp</button></a></p>`;
+  };
+  $('returnReasonQuick').onchange = e=>{ if(e.target.value) $('returnReason').value=e.target.value; };
+  $('confirmReturn').onclick = ()=>{
+    const o=state.orders.find(x=>x.id===pendingReturnId); if(!o) return;
+    o.status='na_doca'; o.shippedAt=null; o.returnReason=$('returnReason').value.trim(); o.returnedAt=new Date().toISOString();
+    save(state); $('returnDialog').close(); render();
+  };
+});
+
+</script>
+</body>
+</html>

@@ -309,9 +309,12 @@ dialog textarea{margin-top:4px}
     <h2>Registrar vários pedidos</h2>
     <p class="note" style="margin-top:0">Tire a foto de cada etiqueta — 10 pedidos, 10 fotos — e selecione todas de uma vez. A página lê uma por uma, mostra a revisão com os problemas destacados e registra os marcados de uma só vez.</p>
     <div class="actions">
-      <button id="multiBtn" type="button">📸 Selecionar fotos das etiquetas</button>
+      <button id="multiBtn" type="button">📸 Selecionar fotos da galeria</button>
+      <button id="multiCamBtn" type="button">📷 Tirar foto agora</button>
+      <button id="multiReadBtn" type="button" class="primary" hidden>Ler as etiquetas</button>
     </div>
     <input id="multiInput" type="file" accept="image/*" multiple hidden>
+    <input id="multiCamInput" type="file" accept="image/*" capture="environment" hidden>
     <p class="note" id="multiStatus"></p>
     <div id="multiResult"></div>
   </section>
@@ -1444,6 +1447,23 @@ document.addEventListener('DOMContentLoaded', ()=>{
   });
   $('multiBtn').onclick = ()=>{ $('multiInput').click(); };
   $('multiInput').addEventListener('change', e=>{ const files=[...e.target.files]; e.target.value=''; if(files.length) lerVariasEtiquetas(files); });
+  // Tirar foto na hora: cada foto entra na fila; no fim, lê todas de uma vez.
+  let filaFotos = [];
+  $('multiCamBtn').onclick = ()=>{ $('multiCamInput').click(); };
+  $('multiCamInput').addEventListener('change', e=>{
+    const f = e.target.files[0]; e.target.value='';
+    if(!f) return;
+    filaFotos.push(f);
+    $('multiReadBtn').hidden = false;
+    $('multiReadBtn').textContent = 'Ler as ' + filaFotos.length + ' etiqueta(s)';
+    $('multiStatus').textContent = filaFotos.length + ' foto(s) na fila. Tire a próxima ou toque em “Ler as etiquetas”.';
+  });
+  $('multiReadBtn').onclick = ()=>{
+    if(!filaFotos.length) return;
+    const files = filaFotos; filaFotos = [];
+    $('multiReadBtn').hidden = true;
+    lerVariasEtiquetas(files);
+  };
   $('scanMapBtn').onclick = ()=>{ $('scanMapInput').click(); };
   $('scanMapInput').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) lerMapa(f); e.target.value=''; });
   $('labelPhoto').addEventListener('change', e=>{

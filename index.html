@@ -435,6 +435,17 @@ let labelPhotoData = null;
 const $ = id => document.getElementById(id);
 const dockName = id => (DOCKS.find(d=>d.id===id)||{}).name || '';
 const daysStopped = o => Math.floor((Date.now() - new Date(o.labelAt).getTime()) / 86400000);
+const tempoParado = o => {
+  const ms = Date.now() - new Date(o.labelAt).getTime();
+  if(!(ms > 0)) return 'agora mesmo';
+  const min = Math.floor(ms / 60000);
+  const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60;
+  const partes = [];
+  if(d) partes.push(d + (d===1 ? ' dia' : ' dias'));
+  if(h) partes.push(h + 'h');
+  if(m || !partes.length) partes.push(m + 'min');
+  return partes.join(', ').replace(/, ([^,]*)$/, ' e $1');
+};
 const fmtDate = iso => { if(!iso) return ''; const d=new Date(iso); return d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); };
 const todayStr = () => new Date().toISOString().slice(0,10);
 const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -483,7 +494,7 @@ function daySummaryText(){
   return {onDock, over4, over2, oldest,
     text: onDock.length
       ? `Hoje tem ${onDock.length} pedido${onDock.length>1?'s':''} nas docas, ${over4.length} parado${over4.length!==1?'s':''} há mais de 4 dias` +
-        (oldest ? `, e o mais antigo é da ${dockName(oldest.dockId)} — ${oldest.clientName}, parado há ${daysStopped(oldest)} dia${daysStopped(oldest)!==1?'s':''}.` : '.')
+        (oldest ? `, e o mais antigo é da ${dockName(oldest.dockId)} — ${oldest.clientName}, parado há ${tempoParado(oldest)}.` : '.')
       : 'Hoje não tem pedido nas docas.'};
 }
 function render(){
@@ -495,7 +506,7 @@ function render(){
   $('onDockCount').textContent = s.onDock.length;
   $('onDockVolumes').textContent = s.onDock.reduce((a,o)=>a+Number(o.volumes||0),0);
   $('shippedToday').textContent = shippedToday;
-  $('oldestLine').innerHTML = s.oldest ? `Mais antigo na doca: ${esc(s.oldest.clientName)} — etiqueta de ${fmtDate(s.oldest.labelAt)} (há ${daysStopped(s.oldest)} dias)${daysStopped(s.oldest)>7?' — <span style="color:var(--danger);font-weight:700">mais de 1 semana na doca!</span>':''}` : 'Nenhum pedido nas docas.';
+  $('oldestLine').innerHTML = s.oldest ? `Mais antigo na doca: ${esc(s.oldest.clientName)} — etiqueta de ${fmtDate(s.oldest.labelAt)} (parado há ${tempoParado(s.oldest)})${daysStopped(s.oldest)>7?' — <span style="color:var(--danger);font-weight:700">mais de 1 semana na doca!</span>':''}` : 'Nenhum pedido nas docas.';
   const pw = $('progressWrap');
   if(enteredToday>0){ const pct = Math.min(100, Math.round(shippedToday/enteredToday*100)); pw.hidden=false; $('progressText').innerHTML = `Entraram hoje ${enteredToday} · saíram ${shippedToday} · <b style="color:var(--go)">${pct}%</b>`; $('progressFill').style.width = pct+'%'; }
   else pw.hidden = true;
@@ -506,7 +517,11 @@ function render(){
   if(!Object.keys(byDock).length){ box.innerHTML=''; }
   else{
     const overWeek = s.onDock.filter(o=>daysStopped(o)>7).length;
-    box.innerHTML = `<div class="alert red" role="alert"><b>⚠ ${overWeek ? 'Tem pedido parado há mais de 1 semana!' : 'Tem pedido parado há mais de 4 dias!'}</b><br>Resolva estes primeiro — toque numa doca para filtrar só os pedidos dela.` +
+    const criticos = s.onDock.filter(o=>daysStopped(o)>=4).sort((a,b)=>new Date(a.labelAt)-new Date(b.labelAt));
+    const detalhe = '<div style="margin-top:8px;display:grid;gap:4px;">' +
+      criticos.slice(0,10).map(o=>`<div>• <b>${esc(o.clientName)}</b> — ${esc(dockName(o.dockId))} · pedido ${esc(o.orderNumber)} · <b>parado há ${tempoParado(o)}</b> (etiqueta de ${fmtDate(o.labelAt)})</div>`).join('') +
+      (criticos.length>10 ? `<div>…e mais ${criticos.length-10} pedido(s) parado(s) há 4 dias ou mais.</div>` : '') + '</div>';
+    box.innerHTML = `<div class="alert red" role="alert"><b>⚠ ${overWeek ? 'Tem pedido parado há mais de 1 semana!' : 'Tem pedido parado há mais de 4 dias!'}</b><br>Resolva estes primeiro — toque numa doca para filtrar só os pedidos dela.` + detalhe +
       Object.entries(byDock).map(([dockId, list])=>`<button type="button" class="dock-btn" data-alertdock="${dockId}">${list.length} pedido${list.length>1?'s':''} parado${list.length>1?'s':''} há mais de 4 dias na ${dockName(Number(dockId))}${list.filter(o=>daysStopped(o)>7).length?` — ${list.filter(o=>daysStopped(o)>7).length} há mais de 1 semana!`:''}</button>`).join('') + `</div>`;
     box.querySelectorAll('[data-alertdock]').forEach(b=>b.onclick=()=>{ filter.dockId=Number(b.dataset.alertdock); filter.status='na_doca'; filter.attention=false; syncTabs(); render(); document.getElementById('orderList').scrollIntoView(); });
   }
@@ -546,7 +561,7 @@ function renderOrders(){
   el.innerHTML = list.map(o=>{
     const d = daysStopped(o);
     const cls = o.status==='embarcado' ? 'shipped' : d>7 ? 'stopped4 stopped7' : d>=4 ? 'stopped4' : d>=2 ? 'stopped2' : '';
-    const badge = o.status==='embarcado' ? `<span class="badge green">Embarcou ${o.shippedAt?fmtDate(o.shippedAt):''}</span>` : d>7 ? `<span class="badge red">Parado há ${d} dias — mais de 1 semana!</span>` : d>=4 ? `<span class="badge red">Parado há ${d} dias</span>` : d>=2 ? `<span class="badge amber">Parado há ${d} dias</span>` : `<span class="badge gray">Parado há ${d} dia${d!==1?'s':''}</span>`;
+    const badge = o.status==='embarcado' ? `<span class="badge green">Embarcou ${o.shippedAt?fmtDate(o.shippedAt):''}</span>` : d>7 ? `<span class="badge red">Parado há ${tempoParado(o)} — mais de 1 semana!</span>` : d>=4 ? `<span class="badge red">Parado há ${tempoParado(o)}</span>` : d>=2 ? `<span class="badge amber">Parado há ${tempoParado(o)}</span>` : `<span class="badge gray">Parado há ${tempoParado(o)}</span>`;
     return `<article class="order ${cls}">
       <div class="order-top">
         <button type="button" class="client-btn" onclick="editOrder(${o.id})">${esc(o.clientName)}</button>
@@ -1069,7 +1084,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const oldest=[...onDock].sort((a,b)=>new Date(a.labelAt)-new Date(b.labelAt))[0];
     const c={ date: today, entered, enteredVolumes: state.orders.filter(o=>(o.labelAt||'').slice(0,10)===today).reduce((a,o)=>a+Number(o.volumes||0),0),
       shipped, shippedVolumes: state.orders.filter(o=>o.status==='embarcado' && o.shippedAt && o.shippedAt.slice(0,10)===today).reduce((a,o)=>a+Number(o.volumes||0),0),
-      pending:onDock.length, oldest: oldest?`${oldest.clientName} — ${fmtDate(oldest.labelAt)}`:'' };
+      pending:onDock.length, oldest: oldest?`${oldest.clientName} — etiqueta de ${fmtDate(oldest.labelAt)}, parado há ${tempoParado(oldest)}`:'' };
     state.closings.push(c); save(state); render();
     const textoZap = 'Fechamento do turno — Controle de Docas (' + today + ')\nEntraram: ' + c.entered + ' pedidos (' + c.enteredVolumes + ' vol.)\nEmbarcaram: ' + c.shipped + ' (' + c.shippedVolumes + ' vol.)\nFicaram nas docas: ' + c.pending + (c.oldest ? '\nMais antigo: ' + c.oldest : '');
     $('closingResult').innerHTML=`<p><strong>Fechamento salvo.</strong> Entraram ${c.entered} (${c.enteredVolumes} vol.), embarcaram ${c.shipped} (${c.shippedVolumes} vol.), ficaram ${c.pending} nas docas. Nenhum pedido foi alterado ou apagado.</p><p><a href="https://wa.me/?text=${encodeURIComponent(textoZap)}" target="_blank" rel="noopener"><button type="button">📱 Compartilhar fechamento no WhatsApp</button></a></p>`;

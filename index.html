@@ -245,6 +245,7 @@ dialog textarea{margin-top:4px}
       <button class="tab active" data-status="na_doca" type="button">Nas docas</button>
       <button class="tab" data-status="embarcado" type="button">Com baixa</button>
       <button class="tab" data-status="todos" type="button">Todos</button>
+      <button class="tab" id="justTab" data-status="justificativas" type="button">Justificativas</button>
       <button class="tab" id="oldestFirstBtn" type="button" aria-pressed="true">Mais antigos primeiro ✓</button>
     </div>
     <input id="search" type="search" placeholder="Buscar por O.S., nº do pedido, cliente, bairro ou cidade">
@@ -337,6 +338,24 @@ dialog textarea{margin-top:4px}
     </select>
     <textarea id="returnReason" rows="3" placeholder="Ex.: Não coube no caminhão do mapa — ficou para a próxima viagem"></textarea>
     <div class="actions"><button class="primary" id="confirmReturn" type="button">Confirmar retorno</button><button class="ghost" type="submit">Cancelar</button></div>
+  </form>
+</dialog>
+
+<dialog id="justifyDialog">
+  <form method="dialog">
+    <h3>Justificativa — não embarcou</h3>
+    <p id="justifyText"></p>
+    <label for="justifyReason">Motivo — por que a mercadoria não foi no caminhão?</label>
+    <select id="justifyQuick">
+      <option value="">Escrever meu motivo…</option>
+      <option>Não coube no caminhão</option>
+      <option>Caminhão saiu lotado</option>
+      <option>Motorista não esperou</option>
+      <option>Faltou volume</option>
+      <option>Cliente ausente / endereço não localizado</option>
+    </select>
+    <textarea id="justifyReason" rows="3" placeholder="Ex.: Não coube no caminhão do mapa — ficou para a próxima viagem"></textarea>
+    <div class="actions"><button class="primary" id="confirmJustify" type="button">Salvar justificativa</button><button class="danger" id="removeJustify" type="button" hidden>Remover</button><button class="ghost" type="submit">Cancelar</button></div>
   </form>
 </dialog>
 
@@ -644,20 +663,23 @@ function render(){
   const seen = new Map();
   state.orders.forEach(o=>{ if(o.clientName && !seen.has(o.clientName.toUpperCase())) seen.set(o.clientName.toUpperCase(), o); });
   $('clientList').innerHTML = [...seen.values()].map(o=>`<option value="${esc(o.clientName)}">`).join('');
+  const nJust = state.orders.filter(o=>o.status==='na_doca' && (o.justification || o.returnReason)).length;
+  $('justTab').textContent = nJust ? 'Justificativas (' + nJust + ')' : 'Justificativas';
   renderOrders(); renderClosings();
 }
 function syncTabs(){ document.querySelectorAll('.tab[data-status]').forEach(t=>t.classList.toggle('active', t.dataset.status===filter.status)); }
 function renderOrders(){
   let list = [...state.orders];
-  if(filter.status!=='todos') list = list.filter(o=>o.status===filter.status);
+  if(filter.status==='justificativas') list = list.filter(o=>o.status==='na_doca' && (o.justification || o.returnReason));
+  else if(filter.status!=='todos') list = list.filter(o=>o.status===filter.status);
   if(filter.attention) list = list.filter(o=>o.status==='na_doca' && daysStopped(o)>=2);
   if(filter.dockId) list = list.filter(o=>o.dockId===filter.dockId);
   if(filter.bairro) list = list.filter(o=>o.neighborhood===filter.bairro);
   if(filter.city) list = list.filter(o=>o.destCity===filter.city);
-  if(filter.search){ const q=filter.search.toLowerCase(); list=list.filter(o=>[o.osNumber,o.orderNumber,o.clientName,o.neighborhood,o.destCity,o.conferenteName,o.separadorName,o.returnReason].join(' ').toLowerCase().includes(q)); }
+  if(filter.search){ const q=filter.search.toLowerCase(); list=list.filter(o=>[o.osNumber,o.orderNumber,o.clientName,o.neighborhood,o.destCity,o.conferenteName,o.separadorName,o.returnReason,o.justification].join(' ').toLowerCase().includes(q)); }
   list.sort((a,b)=> filter.oldestFirst ? new Date(a.labelAt)-new Date(b.labelAt) : new Date(b.labelAt)-new Date(a.labelAt));
   const el = $('orderList');
-  if(!list.length){ el.innerHTML='<p class="note">Nenhum pedido nesta lista. Começa vazio — registre o primeiro pedido acima.</p>'; return; }
+  if(!list.length){ el.innerHTML = filter.status==='justificativas' ? '<p class="note">Nenhuma justificativa registrada. Quando uma mercadoria não couber no caminhão, toque em “⚠ Justificar” no pedido e escreva o motivo — ele aparece aqui.</p>' : '<p class="note">Nenhum pedido nesta lista. Começa vazio — registre o primeiro pedido acima.</p>'; return; }
   el.innerHTML = list.map(o=>{
     const d = daysStopped(o);
     const cls = o.status==='embarcado' ? 'shipped' : d>7 ? 'stopped4 stopped7' : d>=4 ? 'stopped4' : d>=2 ? 'stopped2' : '';
@@ -671,12 +693,12 @@ function renderOrders(){
       <p class="order-meta"><span class="dock-chip">${esc(dockName(o.dockId))}</span><span>${esc((o.neighborhood||'—').toUpperCase())}</span>${o.destCity?`<span>${esc(o.destCity)} · ${o.destAccess==='barco'?'🚢 Barco':'🚌 Carro'}</span>`:''}<span>Etiqueta: ${fmtDate(o.labelAt)}</span></p>
       <p style="margin:6px 0 0">${badge}</p>
       ${o.conferenteName||o.separadorName?`<p class="order-sub">${o.conferenteName?`Conferente: ${esc(o.conferenteName)}`:''}${o.conferenteName&&o.separadorName?' · ':''}${o.separadorName?`Separador: ${esc(o.separadorName)}`:''}</p>`:''}
-      ${o.returnReason?`<div class="return-box"><strong>Voltou para a doca — não embarcou.</strong> Motivo: ${esc(o.returnReason)}${o.returnedAt?` · ${fmtDate(o.returnedAt)}`:''}</div>`:''}
+      ${(o.justification || o.returnReason) && o.status==='na_doca'?`<div class="return-box"><strong>⚠ Não embarcou.</strong> Justificativa: ${esc(o.justification || o.returnReason)}${(o.justificationAt || o.returnedAt)?` · ${fmtDate(o.justificationAt || o.returnedAt)}`:''}</div>`:''}
       ${o.labelPhoto?`<div class="photo-sec"><strong style="font-size:11px;text-transform:uppercase;color:var(--muted)">Foto da etiqueta</strong><br><img class="thumb" src="${o.labelPhoto}" alt="Foto da etiqueta" onclick="verFotoPedido(${o.id},'label')"><span class="note">Toque na foto para ampliar e conferir. Ela fica salva com o pedido e vai como prova na baixa.</span></div>`:''}
       ${(o.proofPhoto || (o.status==='embarcado' && o.labelPhoto))?`<div class="photo-sec"><strong style="font-size:11px;text-transform:uppercase;color:var(--muted)">Foto de prova da baixa</strong><br><img class="thumb" src="${o.proofPhoto || o.labelPhoto}" alt="Foto da baixa" onclick="verFotoPedido(${o.id},'proof')"><span class="note">Toque na foto para ampliar. Foto da etiqueta anexada automaticamente nesta baixa.</span></div>`:''}
       <div class="actions">
         ${o.status==='na_doca'
-          ? `<button type="button" class="ship" onclick="shipOrder(${o.id})">Embarcou</button>`
+          ? `<button type="button" class="ship" onclick="shipOrder(${o.id})">Embarcou</button><button type="button" class="edit" onclick="openJustify(${o.id})">${(o.justification || o.returnReason) ? '⚠ Justificativa ✓' : '⚠ Justificar'}</button>`
           : `<button type="button" class="ship" onclick="openReturn(${o.id})">Voltar para a doca</button>`}
         <button type="button" class="edit" onclick="editOrder(${o.id})">Editar</button>
         <button type="button" class="danger" onclick="deleteOrder(${o.id})">Excluir</button>
@@ -707,7 +729,7 @@ function confirmarBaixa(id){
   const o = state.orders.find(x=>x.id===id); if(!o) return;
   o.status='embarcado'; o.shippedAt=new Date().toISOString();
   // A foto da etiqueta serve como prova da baixa, sem duplicar o arquivo.
-  o.returnReason=''; o.returnedAt=null; save(state); render();
+  o.returnReason=''; o.returnedAt=null; o.justification=''; o.justificationAt=null; save(state); render();
   mostrarToast('✅ Baixa dada — ' + o.clientName, o.id);
 }
 window.shipOrder = id => {
@@ -735,6 +757,16 @@ window.verFotoPedido = (id, tipo) => {
   $('photoViewer').hidden = false;
 };
 window.fecharFoto = () => { $('photoViewer').hidden = true; $('photoViewerImg').src=''; };
+let pendingJustifyId = null;
+window.openJustify = id => {
+  pendingJustifyId = id;
+  const o = state.orders.find(x=>x.id===id); if(!o) return;
+  $('justifyText').textContent = `Pedido ${o.orderNumber} — ${o.clientName} · ${o.volumes} vol.${o.pallets?' · '+o.pallets+' paletes':''} · ${dockName(o.dockId)}. O pedido continua na doca; a justificativa fica registrada na aba Justificativas e no fechamento do turno.`;
+  $('justifyReason').value = o.justification || o.returnReason || '';
+  $('justifyQuick').value = '';
+  $('removeJustify').hidden = !(o.justification || o.returnReason);
+  $('justifyDialog').showModal();
+};
 window.openReturn = id => { pendingReturnId=id; const o=state.orders.find(x=>x.id===id); $('returnText').textContent=`Pedido ${o.orderNumber} — ${o.clientName}. Escreva por que a mercadoria não embarcou.`; $('returnReason').value=''; $('returnReasonQuick').value=''; $('returnDialog').showModal(); };
 window.editOrder = id => {
   const o = state.orders.find(x=>x.id===id); if(!o) return;
@@ -1160,7 +1192,7 @@ function mostrarRevisaoLote(nums, volsMapa){
     const marcados = Array.from(document.querySelectorAll('.loteCheck:checked')).map(c=>c.value);
     let shipped = 0;
     marcados.forEach(n=>{ const o = state.orders.find(x=>x.orderNumber===n && x.status==='na_doca');
-      if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); shipped++; } });
+      if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); o.justification=''; o.justificationAt=null; o.returnReason=''; o.returnedAt=null; shipped++; } });
     save(state); render();
     $('batchResult').innerHTML = '<p><strong>' + shipped + ' pedido(s) com baixa.</strong></p>';
     mostrarToast('✅ ' + shipped + ' pedido(s) com baixa.');
@@ -1353,7 +1385,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(!Object.keys(vols).length){
       let shipped=0; const notFound=[];
       nums.forEach(n=>{ const o=state.orders.find(x=>x.orderNumber===n && x.status==='na_doca');
-        if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); shipped++; }
+        if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); o.justification=''; o.justificationAt=null; o.returnReason=''; o.returnedAt=null; shipped++; }
         else notFound.push(n); });
       save(state); render();
       $('batchResult').innerHTML=`<p><strong>${shipped} pedido(s) com baixa.</strong>${notFound.length?` Não encontrados / já embarcados: ${esc(notFound.join(', '))}`:''}</p>`;
@@ -1376,15 +1408,30 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const c={ date: today, entered, enteredVolumes: state.orders.filter(o=>(o.labelAt||'').slice(0,10)===today).reduce((a,o)=>a+Number(o.volumes||0),0),
       shipped, shippedVolumes: state.orders.filter(o=>o.status==='embarcado' && o.shippedAt && o.shippedAt.slice(0,10)===today).reduce((a,o)=>a+Number(o.volumes||0),0),
       shippedPallets: state.orders.filter(o=>o.status==='embarcado' && o.shippedAt && o.shippedAt.slice(0,10)===today).reduce((a,o)=>a+Number(o.pallets||0),0),
-      pending:onDock.length, oldest: oldest?`${oldest.clientName} — etiqueta de ${fmtDate(oldest.labelAt)}, parado há ${tempoParado(oldest)}`:'' };
+      pending:onDock.length, oldest: oldest?`${oldest.clientName} — etiqueta de ${fmtDate(oldest.labelAt)}, parado há ${tempoParado(oldest)}`:'',
+      justified: onDock.filter(o=>o.justification || o.returnReason).map(o=>`${o.clientName} (pedido ${o.orderNumber}, ${o.volumes} vol.${o.pallets?', '+o.pallets+' paletes':''}, ${dockName(o.dockId)}): ${o.justification || o.returnReason}`) };
     state.closings.push(c); save(state); render();
-    const textoZap = 'Fechamento do turno — Controle de Docas (' + today + ')\nEntraram: ' + c.entered + ' pedidos (' + c.enteredVolumes + ' vol.)\nEmbarcaram: ' + c.shipped + ' (' + c.shippedVolumes + ' vol.' + (c.shippedPallets ? ', ' + c.shippedPallets + ' paletes' : '') + ')\nFicaram nas docas: ' + c.pending + (c.oldest ? '\nMais antigo: ' + c.oldest : '');
-    $('closingResult').innerHTML=`<p><strong>Fechamento salvo.</strong> Entraram ${c.entered} (${c.enteredVolumes} vol.), embarcaram ${c.shipped} (${c.shippedVolumes} vol.${c.shippedPallets?', '+c.shippedPallets+' paletes':''}), ficaram ${c.pending} nas docas. Nenhum pedido foi alterado ou apagado.</p><p><a href="https://wa.me/?text=${encodeURIComponent(textoZap)}" target="_blank" rel="noopener"><button type="button">📱 Compartilhar fechamento no WhatsApp</button></a></p>`;
+    const textoZap = 'Fechamento do turno — Controle de Docas (' + today + ')\nEntraram: ' + c.entered + ' pedidos (' + c.enteredVolumes + ' vol.)\nEmbarcaram: ' + c.shipped + ' (' + c.shippedVolumes + ' vol.' + (c.shippedPallets ? ', ' + c.shippedPallets + ' paletes' : '') + ')\nFicaram nas docas: ' + c.pending + (c.oldest ? '\nMais antigo: ' + c.oldest : '') + (c.justified && c.justified.length ? '\n\nNão embarcaram (justificativas):\n' + c.justified.map(j=>'• ' + j).join('\n') : '');
+    $('closingResult').innerHTML=`<p><strong>Fechamento salvo.</strong> Entraram ${c.entered} (${c.enteredVolumes} vol.), embarcaram ${c.shipped} (${c.shippedVolumes} vol.${c.shippedPallets?', '+c.shippedPallets+' paletes':''}), ficaram ${c.pending} nas docas.${c.justified && c.justified.length ? ' Não embarcaram: ' + c.justified.map(j=>esc(j)).join('; ') + '.' : ''} Nenhum pedido foi alterado ou apagado.</p><p><a href="https://wa.me/?text=${encodeURIComponent(textoZap)}" target="_blank" rel="noopener"><button type="button">📱 Compartilhar fechamento no WhatsApp</button></a></p>`;
+  };
+  $('justifyQuick').onchange = e=>{ if(e.target.value) $('justifyReason').value=e.target.value; };
+  $('confirmJustify').onclick = ()=>{
+    const o=state.orders.find(x=>x.id===pendingJustifyId); if(!o) return;
+    const motivo = $('justifyReason').value.trim();
+    if(!motivo){ alert('Escreva o motivo da justificativa.'); return; }
+    o.justification = motivo; o.justificationAt = new Date().toISOString();
+    save(state); $('justifyDialog').close(); render();
+    mostrarToast('⚠ Justificativa registrada — ' + o.clientName);
+  };
+  $('removeJustify').onclick = ()=>{
+    const o=state.orders.find(x=>x.id===pendingJustifyId); if(!o) return;
+    o.justification=''; o.justificationAt=null; o.returnReason=''; o.returnedAt=null;
+    save(state); $('justifyDialog').close(); render();
   };
   $('returnReasonQuick').onchange = e=>{ if(e.target.value) $('returnReason').value=e.target.value; };
   $('confirmReturn').onclick = ()=>{
     const o=state.orders.find(x=>x.id===pendingReturnId); if(!o) return;
-    o.status='na_doca'; o.shippedAt=null; o.returnReason=$('returnReason').value.trim(); o.returnedAt=new Date().toISOString();
+    o.status='na_doca'; o.shippedAt=null; o.returnReason=$('returnReason').value.trim(); o.returnedAt=new Date().toISOString(); o.justification=o.returnReason; o.justificationAt=o.returnedAt;
     save(state); $('returnDialog').close(); render();
   };
 });

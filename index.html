@@ -133,6 +133,7 @@ label{display:block;font-size:11.5px;font-weight:800;text-transform:uppercase;le
 .vol-box{background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:6px 12px;text-align:center;flex-shrink:0}
 .vol-box b{display:block;font-size:20px;font-weight:900;line-height:1.05}
 .vol-box span{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.vol-box .pal{display:block;margin-top:4px;color:var(--warn-ink);font-weight:800}
 .order-sub{font-size:13px;color:var(--muted);margin:5px 0 0}
 .order-meta{font-size:12.5px;color:var(--muted);margin:8px 0 0;display:flex;flex-wrap:wrap;gap:5px 8px;align-items:center}
 .dock-chip{background:var(--brand-bg);color:#f7f5ef;border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:800;letter-spacing:.02em}
@@ -264,6 +265,7 @@ dialog textarea{margin-top:4px}
         <div><label for="orderNumber">Nº do pedido *</label><input id="orderNumber" required inputmode="numeric" placeholder="Ex.: 942025085"></div>
         <div><label for="clientName">Cliente *</label><input id="clientName" required list="clientList" placeholder="Nome do cliente" autocomplete="off"><datalist id="clientList"></datalist></div>
         <div><label for="volumes">Volumes (quantidade total) *</label><input id="volumes" type="number" min="1" required placeholder="Ex.: 67 — número da direita de “36 of 67”"></div>
+        <div><label for="pallets">Paletes (placas)</label><input id="pallets" type="number" min="0" inputmode="numeric" placeholder="Ex.: 3"><p class="note" style="margin:0">Pedido grande em placas: volumes = total real (ex.: 200), paletes = nº de placas (ex.: 3).</p></div>
         <div class="optional"><label for="destCity">Cidade destino (interior do AM)</label><select id="destCity"><option value="">— sem cidade do interior —</option></select><p class="note" style="margin:0">Barco → Doca 6 Porto · Carro → Doca 7 Rodoviária (a doca muda sozinha).</p></div>
         <div><label for="dockId">Doca *</label><select id="dockId"></select><p class="note" id="dockSuggestion" hidden></p></div>
         <div class="optional"><label for="neighborhood">Bairro</label><input id="neighborhood" list="bairroList" placeholder="Digite as primeiras letras"><datalist id="bairroList"></datalist></div>
@@ -663,9 +665,9 @@ function renderOrders(){
     return `<article class="order ${cls}">
       <div class="order-top">
         <button type="button" class="client-btn" onclick="editOrder(${o.id})">${esc(o.clientName)}</button>
-        <div class="vol-box"><b>${Number(o.volumes)}</b><span>volumes</span></div>
+        <div class="vol-box"><b>${Number(o.volumes)}</b><span>volumes</span>${o.pallets?`<span class="pal">🧱 ${Number(o.pallets)} paletes</span>`: ''}</div>
       </div>
-      <p class="order-sub">O.S. ${esc(o.osNumber)} · Pedido ${esc(o.orderNumber)}</p>
+      <p class="order-sub">O.S. ${esc(o.osNumber)} · Pedido ${esc(o.orderNumber)}${o.pallets?` · ${Number(o.pallets)} paletes (placas)`: ''}</p>
       <p class="order-meta"><span class="dock-chip">${esc(dockName(o.dockId))}</span><span>${esc((o.neighborhood||'—').toUpperCase())}</span>${o.destCity?`<span>${esc(o.destCity)} · ${o.destAccess==='barco'?'🚢 Barco':'🚌 Carro'}</span>`:''}<span>Etiqueta: ${fmtDate(o.labelAt)}</span></p>
       <p style="margin:6px 0 0">${badge}</p>
       ${o.conferenteName||o.separadorName?`<p class="order-sub">${o.conferenteName?`Conferente: ${esc(o.conferenteName)}`:''}${o.conferenteName&&o.separadorName?' · ':''}${o.separadorName?`Separador: ${esc(o.separadorName)}`:''}</p>`:''}
@@ -684,7 +686,7 @@ function renderOrders(){
 function renderClosings(){
   const el = $('closingsList');
   if(!state.closings.length){ el.innerHTML='<p class="note">Nenhum fechamento salvo ainda.</p>'; return; }
-  el.innerHTML = state.closings.slice().reverse().map(c=>`<p><strong>${esc(c.date)}</strong> — entraram ${c.entered} (${c.enteredVolumes} vol.), embarcaram ${c.shipped} (${c.shippedVolumes} vol.), ficaram ${c.pending} nas docas. Mais antigo: ${esc(c.oldest||'—')}</p>`).join('');
+  el.innerHTML = state.closings.slice().reverse().map(c=>`<p><strong>${esc(c.date)}</strong> — entraram ${c.entered} (${c.enteredVolumes} vol.), embarcaram ${c.shipped} (${c.shippedVolumes} vol.${c.shippedPallets?', '+c.shippedPallets+' paletes':''}), ficaram ${c.pending} nas docas. Mais antigo: ${esc(c.oldest||'—')}</p>`).join('');
 }
 let pendingShipId = null;
 let toastTimer = null, ultimoBaixaId = null;
@@ -713,7 +715,7 @@ window.shipOrder = id => {
   if(o.labelPhoto){
     pendingShipId = id;
     $('shipPhoto').src = o.labelPhoto;
-    $('shipText').innerHTML = `<strong>${esc(o.clientName)}</strong><br>Pedido ${esc(o.orderNumber)} · O.S. ${esc(o.osNumber)} · ${esc(o.volumes)} vol. · ${esc(dockName(o.dockId))}<br><span class="note">Confira a foto da etiqueta antes de confirmar a baixa.</span>`;
+    $('shipText').innerHTML = `<strong>${esc(o.clientName)}</strong><br>Pedido ${esc(o.orderNumber)} · O.S. ${esc(o.osNumber)} · ${esc(o.volumes)} vol.${o.pallets?' · '+Number(o.pallets)+' paletes (placas)':''} · ${esc(dockName(o.dockId))}<br><span class="note">Confira a foto da etiqueta antes de confirmar a baixa.</span>`;
     $('shipDialog').showModal();
     return;
   }
@@ -729,7 +731,7 @@ window.verFotoPedido = (id, tipo) => {
   const src = tipo==='proof' ? (o.proofPhoto || o.labelPhoto) : o.labelPhoto;
   if(!src) return;
   $('photoViewerImg').src = src;
-  $('photoViewerCaption').textContent = `Pedido ${o.orderNumber} — ${o.clientName} · ${o.volumes} vol. · ${dockName(o.dockId)}`;
+  $('photoViewerCaption').textContent = `Pedido ${o.orderNumber} — ${o.clientName} · ${o.volumes} vol.${o.pallets?' · '+Number(o.pallets)+' paletes':''} · ${dockName(o.dockId)}`;
   $('photoViewer').hidden = false;
 };
 window.fecharFoto = () => { $('photoViewer').hidden = true; $('photoViewerImg').src=''; };
@@ -738,7 +740,7 @@ window.editOrder = id => {
   const o = state.orders.find(x=>x.id===id); if(!o) return;
   editingId = id;
   $('osNumber').value = o.osNumber; $('orderNumber').value = o.orderNumber;
-  $('clientName').value = o.clientName; $('volumes').value = o.volumes;
+  $('clientName').value = o.clientName; $('volumes').value = o.volumes; $('pallets').value = o.pallets || '';
   $('destCity').value = o.destCity || ''; $('dockId').value = o.dockId;
   $('neighborhood').value = o.neighborhood || ''; $('labelAt').value = (o.labelAt||'').slice(0,16);
   $('zone').value = o.zone || ''; $('conferenteName').value = o.conferenteName || ''; $('separadorName').value = o.separadorName || '';
@@ -1137,11 +1139,12 @@ function mostrarRevisaoLote(nums, volsMapa){
       encontrados.map(o=>{
         const vm = volsMapa[o.orderNumber];
         const div = vm != null && Number(vm) !== Number(o.volumes);
-        const info = vm == null
+        let info = vm == null
           ? esc(o.volumes) + ' vol. registrados'
           : div
             ? '<span class="vol-div">⚠ Mapa: ' + esc(vm) + ' vol. · Registrado: ' + esc(o.volumes) + ' vol. — confira antes de dar baixa</span>'
             : '<span class="vol-ok">✓ ' + esc(o.volumes) + ' vol. — confere com o mapa</span>';
+        if(o.pallets) info += ' · 🧱 ' + Number(o.pallets) + ' paletes (placas)';
         const foto = o.labelPhoto
           ? '<img class="lote-thumb" src="' + o.labelPhoto + '" alt="Foto da etiqueta" onclick="verFotoPedido(' + o.id + ',\'label\')">'
           : '<div class="lote-semfoto">sem foto</div>';
@@ -1317,7 +1320,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(editingId){
       const o = state.orders.find(x=>x.id===editingId);
       if(o){ Object.assign(o, {osNumber:os, orderNumber:ped, clientName:$('clientName').value.trim(),
-        volumes:Number($('volumes').value), dockId:Number($('dockId').value), neighborhood:$('neighborhood').value.trim(),
+        volumes:Number($('volumes').value), pallets:Number($('pallets').value)||0, dockId:Number($('dockId').value), neighborhood:$('neighborhood').value.trim(),
         destCity:$('destCity').value, destAccess:(CITIES.find(x=>x.name===$('destCity').value)||{}).access||'',
         labelAt:$('labelAt').value, zone:$('zone').value.trim(), conferenteName:$('conferenteName').value.trim(),
         separadorName:$('separadorName').value.trim(), labelPhoto:labelPhotoData}); }
@@ -1327,7 +1330,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
       return;
     }
     const order={ id: Date.now(), osNumber:os, orderNumber:ped, clientName:$('clientName').value.trim(),
-      volumes:Number($('volumes').value), dockId:Number($('dockId').value), neighborhood:$('neighborhood').value.trim(),
+      volumes:Number($('volumes').value), pallets:Number($('pallets').value)||0, dockId:Number($('dockId').value), neighborhood:$('neighborhood').value.trim(),
       destCity:$('destCity').value, destAccess:(CITIES.find(x=>x.name===$('destCity').value)||{}).access||'',
       labelAt:$('labelAt').value, zone:$('zone').value.trim(), conferenteName:$('conferenteName').value.trim(),
       separadorName:$('separadorName').value.trim(), labelPhoto:labelPhotoData, proofPhoto:null,
@@ -1372,10 +1375,11 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const oldest=[...onDock].sort((a,b)=>new Date(a.labelAt)-new Date(b.labelAt))[0];
     const c={ date: today, entered, enteredVolumes: state.orders.filter(o=>(o.labelAt||'').slice(0,10)===today).reduce((a,o)=>a+Number(o.volumes||0),0),
       shipped, shippedVolumes: state.orders.filter(o=>o.status==='embarcado' && o.shippedAt && o.shippedAt.slice(0,10)===today).reduce((a,o)=>a+Number(o.volumes||0),0),
+      shippedPallets: state.orders.filter(o=>o.status==='embarcado' && o.shippedAt && o.shippedAt.slice(0,10)===today).reduce((a,o)=>a+Number(o.pallets||0),0),
       pending:onDock.length, oldest: oldest?`${oldest.clientName} — etiqueta de ${fmtDate(oldest.labelAt)}, parado há ${tempoParado(oldest)}`:'' };
     state.closings.push(c); save(state); render();
-    const textoZap = 'Fechamento do turno — Controle de Docas (' + today + ')\nEntraram: ' + c.entered + ' pedidos (' + c.enteredVolumes + ' vol.)\nEmbarcaram: ' + c.shipped + ' (' + c.shippedVolumes + ' vol.)\nFicaram nas docas: ' + c.pending + (c.oldest ? '\nMais antigo: ' + c.oldest : '');
-    $('closingResult').innerHTML=`<p><strong>Fechamento salvo.</strong> Entraram ${c.entered} (${c.enteredVolumes} vol.), embarcaram ${c.shipped} (${c.shippedVolumes} vol.), ficaram ${c.pending} nas docas. Nenhum pedido foi alterado ou apagado.</p><p><a href="https://wa.me/?text=${encodeURIComponent(textoZap)}" target="_blank" rel="noopener"><button type="button">📱 Compartilhar fechamento no WhatsApp</button></a></p>`;
+    const textoZap = 'Fechamento do turno — Controle de Docas (' + today + ')\nEntraram: ' + c.entered + ' pedidos (' + c.enteredVolumes + ' vol.)\nEmbarcaram: ' + c.shipped + ' (' + c.shippedVolumes + ' vol.' + (c.shippedPallets ? ', ' + c.shippedPallets + ' paletes' : '') + ')\nFicaram nas docas: ' + c.pending + (c.oldest ? '\nMais antigo: ' + c.oldest : '');
+    $('closingResult').innerHTML=`<p><strong>Fechamento salvo.</strong> Entraram ${c.entered} (${c.enteredVolumes} vol.), embarcaram ${c.shipped} (${c.shippedVolumes} vol.${c.shippedPallets?', '+c.shippedPallets+' paletes':''}), ficaram ${c.pending} nas docas. Nenhum pedido foi alterado ou apagado.</p><p><a href="https://wa.me/?text=${encodeURIComponent(textoZap)}" target="_blank" rel="noopener"><button type="button">📱 Compartilhar fechamento no WhatsApp</button></a></p>`;
   };
   $('returnReasonQuick').onchange = e=>{ if(e.target.value) $('returnReason').value=e.target.value; };
   $('confirmReturn').onclick = ()=>{

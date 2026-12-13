@@ -108,6 +108,7 @@ button.danger{background:var(--surface);border:1.5px solid #f0d2d0;color:var(--d
 input,select,textarea{width:100%;min-height:48px;padding:12px 13px;border:1.5px solid #d4d9de;border-radius:12px;background:#fff;color:var(--ink)}
 textarea{min-height:0;line-height:1.5}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px rgba(245,179,1,.22)}
+input.suspeito{border-color:var(--danger);box-shadow:0 0 0 4px rgba(192,39,29,.18)}
 label{display:block;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin:14px 0 6px;color:var(--muted)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.actions-row{grid-template-columns:1fr}}
@@ -810,18 +811,58 @@ function osFromBarcode(code){
 function limparNomeEtiqueta(s){
   return String(s||'').replace(/\s*(conferente|separador|pra[çc]a|bairro|o\.?\s*s\.?\b|n\.?\s*ped\.?\b|data|volumes?).*/i, '').replace(/[^A-Za-zÀ-ú0-9 .'\-]/g, ' ').replace(/\s+/g, ' ').trim();
 }
+// O OCR troca dígito por letra parecida (0 vira O, 5 vira S, 8 vira B) e é
+// isso que faz o número "perder" um dígito; às vezes ele junta um dígito do
+// vizinho e o número "ganha" um. Correções: letra colada em dígito volta a
+// ser dígito, e pedido/O.S. são cortados para o tamanho exato (9 e 7).
+function normalizarNumeros(t){
+  const mapa = { O:'0', o:'0', I:'1', l:'1', '|':'1', S:'5', B:'8', Z:'2', G:'6', q:'9' };
+  const chars = String(t||'').split('');
+  for(let i=0;i<chars.length;i++){
+    if(mapa[chars[i]] && (/\d/.test(chars[i-1]||'') || /\d/.test(chars[i+1]||''))) chars[i] = mapa[chars[i]];
+  }
+  return chars.join('');
+}
+function ajustarPedido(d){
+  d = String(d||'').replace(/\D/g,'');
+  if(d.length === 9) return d;
+  if(d.length > 9){
+    for(let i=0;i+9<=d.length;i++){ if(d[i]==='9') return d.slice(i,i+9); }
+    return d.slice(0,9);
+  }
+  return d; // curto demais: mantém, o aviso de conferência pega
+}
+function ajustarOs(d){
+  d = String(d||'').replace(/\D/g,'');
+  if(d.length === 7) return d;
+  if(d.length > 7){
+    const semZeros = d.replace(/^0+/,'');
+    if(semZeros.length === 7) return semZeros;
+    return d.slice(0,7);
+  }
+  return d;
+}
 function parseEtiquetaTexto(texto){
   const t = String(texto||'').replace(/0\.\s*S/g,'O.S').replace(/\b0S\b/g,'OS');
-  const ped = /(?:n\.?\s*ped\.?|pedido|ped\.?)\s*[:#\-]?\s*(\d{6,})/i.exec(t);
-  const os = /(?:O\.?\s*S\.?|\bOS\b|ordem de servi\w*)\s*[:#\-]?\s*(\d{5,})/i.exec(t);
-  let pedido = ped ? ped[1] : '';
+  const tn = normalizarNumeros(t); // só para os números; os nomes usam o texto original
+  const ped = /(?:n\.?\s*ped\.?|pedido|ped\.?)\s*[:#\-]?\s*(\d[\d\s.]{5,}\d)/i.exec(tn);
+  const osM = /(?:O\.?\s*S\.?|\bOS\b|ordem de servi\w*)\s*[:#\-]?\s*(\d[\d\s.]{4,}\d)/i.exec(tn);
+  let pedido = ped ? ajustarPedido(ped[1]) : '';
+  if(pedido.length < 8) pedido = '';
   if(!pedido){
     // O número do pedido fica em negrito branco sobre preto e o rótulo
     // "N.Ped" nem sempre sai junto no texto: o pedido é o único número
     // de 9 dígitos da etiqueta (a O.S. tem 7, o resto é menor).
-    const solto = /\b(\d{9})\b/.exec(t);
-    if(solto) pedido = solto[1];
+    const solto = /\b(\d{9})\b/.exec(tn) || /\b(9\d{9})\b/.exec(tn);
+    if(solto) pedido = ajustarPedido(solto[1]);
   }
+  if(!pedido){
+    // OCR às vezes parte o pedido no meio: "9420 25085"
+    const partido = /\b(9\d{3})\s(\d{5})\b/.exec(tn) || /\b(9\d{4})\s(\d{4})\b/.exec(tn);
+    if(partido) pedido = partido[1] + partido[2];
+  }
+  let os = osM ? ajustarOs(osM[1]) : '';
+  if(os.length < 6) os = '';
   // Cliente: linha "CLIENTE: NOME" (ou "CLIENTE NOME")
   let cliente = '';
   const cli = /cliente\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
@@ -832,11 +873,11 @@ function parseEtiquetaTexto(texto){
   if(bai){ bairro = limparNomeEtiqueta(bai[1]); }
   // Volumes: total é o número da direita de "X of Y" (ex.: "82 of 83" = 83 vol.)
   let volumes = '';
-  const vol = /(\d{1,4})\s*(?:of|de)\s*(\d{1,4})/i.exec(t);
+  const vol = /(\d{1,4})\s*(?:of|0f|de)\s*(\d{1,4})/i.exec(tn);
   if(vol) volumes = vol[2];
   // Data e hora da etiqueta: "08/12/2026 08:29" -> "2026-12-08T08:29"
   let labelAt = '';
-  const dt = /(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::\d{2})?/.exec(t);
+  const dt = /(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::\d{2})?/.exec(tn);
   if(dt) labelAt = dt[3] + '-' + dt[2] + '-' + dt[1] + 'T' + String(dt[4]).padStart(2, '0') + ':' + dt[5];
   // Separador e conferente: "Separador: 623 - RANOR DUARTE C" / "Conferente: 480 - VICTOR DAVID S"
   let separador = '', conferente = '';
@@ -844,7 +885,7 @@ function parseEtiquetaTexto(texto){
   if(sep){ separador = limparNomeEtiqueta(sep[1]); }
   const conf = /conferente\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
   if(conf){ conferente = limparNomeEtiqueta(conf[1]); }
-  return { pedido: pedido, os: os ? os[1] : '', cliente: cliente, bairro: bairro, volumes: volumes, labelAt: labelAt, separador: separador, conferente: conferente };
+  return { pedido: pedido, os: os, cliente: cliente, bairro: bairro, volumes: volumes, labelAt: labelAt, separador: separador, conferente: conferente };
 }
 function preencherDaEtiqueta(ach){
   if(ach.os) $('osNumber').value = ach.os;
@@ -856,9 +897,11 @@ function preencherDaEtiqueta(ach){
   if(ach.separador) $('separadorName').value = ach.separador;
   if(ach.conferente) $('conferenteName').value = ach.conferente;
   atualizarSugestaoDoca();
+  $('orderNumber').classList.toggle('suspeito', !!ach.pedido && ach.pedido.length!==9);
+  $('osNumber').classList.toggle('suspeito', !!ach.os && ach.os.length!==7);
   const lidos = [];
-  if(ach.pedido) lidos.push('pedido ' + ach.pedido);
-  if(ach.os) lidos.push('O.S. ' + ach.os);
+  if(ach.pedido) lidos.push('pedido ' + ach.pedido + (ach.pedido.length!==9 ? ' ⚠ ' + ach.pedido.length + ' dígitos, o certo é 9 — confira na etiqueta' : ''));
+  if(ach.os) lidos.push('O.S. ' + ach.os + (ach.os.length!==7 ? ' ⚠ ' + ach.os.length + ' dígitos, o certo é 7 — confira na etiqueta' : ''));
   if(ach.cliente) lidos.push(ach.cliente);
   if(ach.bairro) lidos.push('bairro ' + ach.bairro);
   if(ach.volumes) lidos.push(ach.volumes + ' vol.');
@@ -946,17 +989,34 @@ function pontuarLeitura(a){ return ['pedido','os','cliente','bairro','volumes','
 function mesclarLeitura(base, nova){
   const out = Object.assign({}, base);
   for(const k of ['pedido','os','cliente','bairro','volumes','labelAt','separador','conferente']){ if(!out[k] && nova[k]) out[k] = nova[k]; }
+  // Número com o tamanho certo ganha do número com tamanho errado,
+  // mesmo que o errado tenha sido lido primeiro.
+  if(nova.pedido && nova.pedido.length===9 && out.pedido.length!==9) out.pedido = nova.pedido;
+  if(nova.os && nova.os.length===7 && out.os.length!==7) out.os = nova.os;
   return out;
+}
+function votarNumero(valores, tamanho){
+  const cont = {};
+  valores.filter(v=>v && v.length===tamanho).forEach(v=>{ cont[v] = (cont[v]||0) + 1; });
+  let melhorV = '', melhorN = 0;
+  for(const v in cont){ if(cont[v] > melhorN){ melhorN = cont[v]; melhorV = v; } }
+  return melhorV;
 }
 async function lerTextoEtiqueta(file){
   let melhor = { pedido:'', os:'', cliente:'', bairro:'', volumes:'', labelAt:'', separador:'', conferente:'' };
+  const leituras = [];
   for(let t=0; t<3; t++){
     let texto = '';
     try{ texto = await ocrTexto(file, t); }catch(e){ continue; }
-    melhor = mesclarLeitura(melhor, parseEtiquetaTexto(texto));
-    if(pontuarLeitura(melhor) >= 8) break;
-    if(t === 0 && melhor.pedido && melhor.os && melhor.cliente) break;
+    const l = parseEtiquetaTexto(texto);
+    leituras.push(l);
+    melhor = mesclarLeitura(melhor, l);
+    if(pontuarLeitura(melhor) >= 8 && melhor.pedido.length===9 && melhor.os.length===7) break;
+    if(t === 0 && melhor.pedido.length===9 && melhor.os.length===7 && melhor.cliente) break;
   }
+  // Se as tentativas discordarem, vale o número de tamanho certo mais votado.
+  melhor.pedido = votarNumero(leituras.map(l=>l.pedido), 9) || melhor.pedido;
+  melhor.os = votarNumero(leituras.map(l=>l.os), 7) || melhor.os;
   return melhor;
 }
 async function lerCodigoBarras(file){
@@ -1083,6 +1143,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     $(faltando).focus();
   };
   $('quickToggle').onchange = e=>{ settings.quickMode = e.target.checked; saveSettings(); aplicarModoRapido(); };
+  ['osNumber','orderNumber'].forEach(id=>$(id).addEventListener('input', e=>e.target.classList.remove('suspeito')));
   $('settingsBtn').onclick = ()=>{ $('setName').value=settings.name; $('setCode').value=settings.code; $('setShift').value=settings.shift; $('settingsDialog').showModal(); };
   // Cópia de segurança: baixa/restaura pedidos e ajustes em um arquivo.
   const BACKUP_KEYS = [KEY, SETTINGS_KEY];
@@ -1166,6 +1227,12 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const os=$('osNumber').value.trim(), ped=$('orderNumber').value.trim();
     const dup = state.orders.find(o=>o.osNumber===os || o.orderNumber===ped);
     const warn=$('duplicateWarning');
+    if((os.length!==7 || ped.length!==9) && e.submitter?.dataset?.confirmedLen !== os+'|'+ped){
+      warn.hidden=false;
+      warn.innerHTML=`<strong>Atenção — confira os números:</strong> ${os.length!==7?`a O.S. está com ${os.length} dígitos (o certo é 7). `:''}${ped.length!==9?`o pedido está com ${ped.length} dígitos (o certo é 9). `:''}Se estiver assim mesmo na etiqueta, clique em Registrar pedido de novo para confirmar.`;
+      if(e.submitter) e.submitter.dataset.confirmedLen = os+'|'+ped;
+      warn.scrollIntoView({block:'center'}); return;
+    }
     if(dup && !e.submitter?.dataset?.confirmed){
       warn.hidden=false; warn.innerHTML=`<strong>Atenção — possível duplicata:</strong> já existe O.S. ${esc(dup.osNumber)} / pedido ${esc(dup.orderNumber)} — ${esc(dup.clientName)} (${esc(dockName(dup.dockId))}). Clique em Registrar pedido de novo para confirmar que é outro pedido.`;
       e.submitter.dataset.confirmed='1'; warn.scrollIntoView({block:'center'}); return;

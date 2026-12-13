@@ -181,6 +181,11 @@ dialog textarea{margin-top:4px}
 .lote-row label{flex:1}
 .lote-thumb{width:56px;height:56px;object-fit:cover;border-radius:11px;flex-shrink:0;cursor:pointer;border:1px solid var(--line)}
 .lote-semfoto{width:56px;height:56px;border-radius:11px;background:var(--surface);border:1.5px dashed var(--line);display:grid;place-items:center;font-size:9.5px;font-weight:800;color:var(--muted);text-transform:uppercase;text-align:center;flex-shrink:0;padding:3px;line-height:1.25}
+/* Aviso flutuante de confirmação */
+#toast{position:fixed;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:70;background:var(--brand-bg);color:#f7f5ef;border-radius:14px;padding:14px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 16px 40px rgba(16,24,40,.4);font-size:14.5px;font-weight:700;max-width:744px;margin:0 auto}
+#toast[hidden]{display:none}
+#toastText{flex:1}
+#toastUndo{background:var(--accent);color:var(--accent-ink);border:0;border-radius:9px;font-size:13px;font-weight:900;text-transform:uppercase;padding:9px 14px;flex-shrink:0}
 .hidden{display:none!important}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
@@ -342,6 +347,8 @@ dialog textarea{margin-top:4px}
   </form>
 </dialog>
 
+<div id="toast" hidden><span id="toastText"></span><button id="toastUndo" type="button" hidden onclick="desfazerBaixa()">Desfazer</button></div>
+
 <div id="photoViewer" hidden onclick="fecharFoto()">
   <button id="photoViewerClose" type="button" aria-label="Fechar foto">✕</button>
   <div>
@@ -481,7 +488,18 @@ function load(){
     return s;
   } catch(e){ return {orders:[], closings:[]}; }
 }
-function save(state){ localStorage.setItem(KEY, JSON.stringify(state)); }
+function save(state){
+  try{ localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+  catch(e){
+    // Memória do navegador cheia (fotos grandes): tira cópias duplicadas
+    // da foto e tenta de novo, sem travar a tela no meio da baixa.
+    let mudou = false;
+    (state.orders||[]).forEach(o=>{ if(o.proofPhoto && o.proofPhoto===o.labelPhoto){ o.proofPhoto=null; mudou=true; } });
+    if(mudou){ try{ localStorage.setItem(KEY, JSON.stringify(state)); return true; }catch(e2){} }
+    alert('A memória do navegador encheu com as fotos dos pedidos. Baixe um backup em Ajustar → Cópia de segurança e apague pedidos antigos já embarcados.');
+    return false;
+  }
+}
 let state = load();
 let filter = {status:'na_doca', dockId:null, search:'', bairro:'', city:'', oldestFirst:true, attention:false};
 let editingId = null;
@@ -653,7 +671,7 @@ function renderOrders(){
       ${o.conferenteName||o.separadorName?`<p class="order-sub">${o.conferenteName?`Conferente: ${esc(o.conferenteName)}`:''}${o.conferenteName&&o.separadorName?' · ':''}${o.separadorName?`Separador: ${esc(o.separadorName)}`:''}</p>`:''}
       ${o.returnReason?`<div class="return-box"><strong>Voltou para a doca — não embarcou.</strong> Motivo: ${esc(o.returnReason)}${o.returnedAt?` · ${fmtDate(o.returnedAt)}`:''}</div>`:''}
       ${o.labelPhoto?`<div class="photo-sec"><strong style="font-size:11px;text-transform:uppercase;color:var(--muted)">Foto da etiqueta</strong><br><img class="thumb" src="${o.labelPhoto}" alt="Foto da etiqueta" onclick="verFotoPedido(${o.id},'label')"><span class="note">Toque na foto para ampliar e conferir. Ela fica salva com o pedido e vai como prova na baixa.</span></div>`:''}
-      ${o.proofPhoto?`<div class="photo-sec"><strong style="font-size:11px;text-transform:uppercase;color:var(--muted)">Foto de prova da baixa</strong><br><img class="thumb" src="${o.proofPhoto}" alt="Foto da baixa" onclick="verFotoPedido(${o.id},'proof')"><span class="note">Toque na foto para ampliar. Foto da etiqueta anexada automaticamente nesta baixa.</span></div>`:''}
+      ${(o.proofPhoto || (o.status==='embarcado' && o.labelPhoto))?`<div class="photo-sec"><strong style="font-size:11px;text-transform:uppercase;color:var(--muted)">Foto de prova da baixa</strong><br><img class="thumb" src="${o.proofPhoto || o.labelPhoto}" alt="Foto da baixa" onclick="verFotoPedido(${o.id},'proof')"><span class="note">Toque na foto para ampliar. Foto da etiqueta anexada automaticamente nesta baixa.</span></div>`:''}
       <div class="actions">
         ${o.status==='na_doca'
           ? `<button type="button" class="ship" onclick="shipOrder(${o.id})">Embarcou</button>`
@@ -669,11 +687,26 @@ function renderClosings(){
   el.innerHTML = state.closings.slice().reverse().map(c=>`<p><strong>${esc(c.date)}</strong> — entraram ${c.entered} (${c.enteredVolumes} vol.), embarcaram ${c.shipped} (${c.shippedVolumes} vol.), ficaram ${c.pending} nas docas. Mais antigo: ${esc(c.oldest||'—')}</p>`).join('');
 }
 let pendingShipId = null;
+let toastTimer = null, ultimoBaixaId = null;
+function mostrarToast(texto, desfazerId){
+  $('toastText').textContent = texto;
+  ultimoBaixaId = desfazerId || null;
+  $('toastUndo').hidden = !desfazerId;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{ $('toast').hidden = true; }, 4000);
+}
+window.desfazerBaixa = () => {
+  const o = state.orders.find(x=>x.id===ultimoBaixaId);
+  if(o){ o.status='na_doca'; o.shippedAt=null; save(state); render(); mostrarToast('↩ Baixa desfeita — ' + o.clientName + ' voltou para a doca.'); }
+  else $('toast').hidden = true;
+};
 function confirmarBaixa(id){
   const o = state.orders.find(x=>x.id===id); if(!o) return;
   o.status='embarcado'; o.shippedAt=new Date().toISOString();
-  if(o.labelPhoto && !o.proofPhoto) o.proofPhoto = o.labelPhoto; // foto da etiqueta anexada automaticamente na baixa
+  // A foto da etiqueta serve como prova da baixa, sem duplicar o arquivo.
   o.returnReason=''; o.returnedAt=null; save(state); render();
+  mostrarToast('✅ Baixa dada — ' + o.clientName, o.id);
 }
 window.shipOrder = id => {
   const o = state.orders.find(x=>x.id===id); if(!o) return;
@@ -687,13 +720,13 @@ window.shipOrder = id => {
   confirmarBaixa(id);
 };
 window.confirmarBaixaPendente = () => {
-  if(pendingShipId != null) confirmarBaixa(pendingShipId);
-  pendingShipId = null;
-  $('shipDialog').close();
+  const id = pendingShipId; pendingShipId = null;
+  $('shipDialog').close(); // fecha primeiro: a tela nunca fica presa
+  if(id != null) confirmarBaixa(id);
 };
 window.verFotoPedido = (id, tipo) => {
   const o = state.orders.find(x=>x.id===id); if(!o) return;
-  const src = tipo==='proof' ? o.proofPhoto : o.labelPhoto;
+  const src = tipo==='proof' ? (o.proofPhoto || o.labelPhoto) : o.labelPhoto;
   if(!src) return;
   $('photoViewerImg').src = src;
   $('photoViewerCaption').textContent = `Pedido ${o.orderNumber} — ${o.clientName} · ${o.volumes} vol. · ${dockName(o.dockId)}`;
@@ -1039,8 +1072,39 @@ async function lerCodigoBarras(file){
   }catch(e){}
   return '';
 }
-function salvarFotoEtiqueta(file){
-  const r = new FileReader(); r.onload = ()=>{ labelPhotoData = r.result; }; r.readAsDataURL(file);
+async function comprimirFoto(file){
+  // Foto de celular tem vários MB e enche a memória do navegador, travando
+  // o salvamento. Reduzida para no máximo 1100px, continua legível para
+  // conferir e ocupa uma fração do espaço.
+  try{
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1100 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(bmp.width*scale));
+    cv.height = Math.max(1, Math.round(bmp.height*scale));
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.82);
+  }catch(e){
+    return await new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.readAsDataURL(file); });
+  }
+}
+function salvarFotoEtiqueta(file){ comprimirFoto(file).then(d=>{ labelPhotoData = d; }); }
+// Enxuga fotos já salvas em tamanho grande e tira cópias duplicadas.
+async function enxugarFotosSalvas(){
+  let mudou = false;
+  for(const o of state.orders){
+    if(o.proofPhoto && o.proofPhoto===o.labelPhoto){ o.proofPhoto=null; mudou=true; }
+    for(const k of ['labelPhoto','proofPhoto']){
+      if(o[k] && o[k].length > 450000){
+        try{
+          const blob = await (await fetch(o[k])).blob();
+          const menor = await comprimirFoto(blob);
+          if(menor && menor.length < o[k].length){ o[k]=menor; mudou=true; }
+        }catch(e){}
+      }
+    }
+  }
+  if(mudou){ save(state); render(); }
 }
 async function lerEtiqueta(file){
   const st = $('scanStatus');
@@ -1093,9 +1157,10 @@ function mostrarRevisaoLote(nums, volsMapa){
     const marcados = Array.from(document.querySelectorAll('.loteCheck:checked')).map(c=>c.value);
     let shipped = 0;
     marcados.forEach(n=>{ const o = state.orders.find(x=>x.orderNumber===n && x.status==='na_doca');
-      if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); if(o.labelPhoto && !o.proofPhoto) o.proofPhoto=o.labelPhoto; shipped++; } });
+      if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); shipped++; } });
     save(state); render();
     $('batchResult').innerHTML = '<p><strong>' + shipped + ' pedido(s) com baixa.</strong></p>';
+    mostrarToast('✅ ' + shipped + ' pedido(s) com baixa.');
   };
 }
 function extrairPedidosMapa(texto){
@@ -1133,6 +1198,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
   aplicarModoRapido();
   preencherDataAgora();
+  enxugarFotosSalvas();
   setTimeout(()=>{ getOcrWorker().catch(()=>{}); }, 1500); // aquece o OCR em segundo plano
   document.querySelectorAll('.tab[data-status]').forEach(t=>t.onclick=()=>{ filter.status=t.dataset.status; syncTabs(); render(); });
   $('oldestFirstBtn').onclick = e => { filter.oldestFirst=!filter.oldestFirst; e.currentTarget.textContent = filter.oldestFirst ? 'Mais antigos primeiro ✓' : 'Mais recentes primeiro ✓'; e.currentTarget.setAttribute('aria-pressed', filter.oldestFirst); render(); };
@@ -1230,7 +1296,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('scanMapInput').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) lerMapa(f); e.target.value=''; });
   $('labelPhoto').addEventListener('change', e=>{
     const f=e.target.files[0]; if(!f){ labelPhotoData=null; return; }
-    const r=new FileReader(); r.onload=()=>{ labelPhotoData=r.result; }; r.readAsDataURL(f);
+    salvarFotoEtiqueta(f);
   });
   $('orderForm').addEventListener('submit', e=>{
     e.preventDefault();
@@ -1284,10 +1350,11 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(!Object.keys(vols).length){
       let shipped=0; const notFound=[];
       nums.forEach(n=>{ const o=state.orders.find(x=>x.orderNumber===n && x.status==='na_doca');
-        if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); if(o.labelPhoto && !o.proofPhoto) o.proofPhoto=o.labelPhoto; shipped++; }
+        if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); shipped++; }
         else notFound.push(n); });
       save(state); render();
       $('batchResult').innerHTML=`<p><strong>${shipped} pedido(s) com baixa.</strong>${notFound.length?` Não encontrados / já embarcados: ${esc(notFound.join(', '))}`:''}</p>`;
+      mostrarToast('✅ ' + shipped + ' pedido(s) com baixa.');
       return;
     }
     mostrarRevisaoLote(nums, vols);

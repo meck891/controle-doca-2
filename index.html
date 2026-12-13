@@ -927,7 +927,17 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('mapBtn').onclick = ()=>{ document.getElementById('batchPanel').scrollIntoView(); };
   $('closeBtn2').onclick = ()=>{ $('closeShiftBtn').click(); };
   $('bottomScanBtn').onclick = ()=>{ document.getElementById('formPanel').scrollIntoView(); escanearAoVivo(); };
-  $('bottomRegisterBtn').onclick = ()=>{ document.getElementById('formPanel').scrollIntoView(); $('osNumber').focus(); };
+  $('bottomRegisterBtn').onclick = ()=>{
+    const obrigatorios = ['osNumber','orderNumber','clientName','volumes','labelAt'];
+    const faltando = obrigatorios.find(id=>!$(id).value.trim());
+    if(!faltando){
+      const form = document.getElementById('orderForm');
+      if(form.requestSubmit) form.requestSubmit($('submitBtn')); else $('submitBtn').click();
+      return;
+    }
+    document.getElementById('formPanel').scrollIntoView();
+    $(faltando).focus();
+  };
   $('settingsBtn').onclick = ()=>{ $('setName').value=settings.name; $('setCode').value=settings.code; $('setShift').value=settings.shift; $('settingsDialog').showModal(); };
   // Cópia de segurança: baixa/restaura pedidos e ajustes em um arquivo.
   const BACKUP_KEYS = [KEY, SETTINGS_KEY];
@@ -1013,7 +1023,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const warn=$('duplicateWarning');
     if(dup && !e.submitter?.dataset?.confirmed){
       warn.hidden=false; warn.innerHTML=`<strong>Atenção — possível duplicata:</strong> já existe O.S. ${esc(dup.osNumber)} / pedido ${esc(dup.orderNumber)} — ${esc(dup.clientName)} (${esc(dockName(dup.dockId))}). Clique em Registrar pedido de novo para confirmar que é outro pedido.`;
-      e.submitter.dataset.confirmed='1'; return;
+      e.submitter.dataset.confirmed='1'; warn.scrollIntoView({block:'center'}); return;
     }
     warn.hidden=true;
     if(editingId){

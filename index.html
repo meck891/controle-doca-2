@@ -9,136 +9,166 @@
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <style>
-/* Controle de Docas — layout igual ao app (minimalista, 09/12) */
+/* Controle de Docas — visual profissional (13/12) */
 :root{
-  --bg:#f3f3f0; --surface:#ffffff; --surface-2:#eeeeea; --ink:#17181a; --muted:#6b6960;
-  --line:#e3e1d9; --accent:#f5b301; --brand-bg:#17181a; --go:#1f7a46;
-  --danger:#b3261e; --alert-bg:#fdecea; --alert-ink:#8c1d18;
-  --warn-bg:#fdf0d0; --warn-ink:#7a4d00; --radius:8px;
+  --bg:#eceef1; --surface:#ffffff; --surface-2:#f1f3f5; --ink:#14161a; --muted:#68707a;
+  --line:#dde2e8; --accent:#f5b301; --accent-ink:#17181a; --brand-bg:#14161a; --go:#1c7c43;
+  --danger:#c0271d; --alert-bg:#fdf0ef; --alert-ink:#8c1d18;
+  --warn-bg:#fdf3d7; --warn-ink:#7a4d00; --radius:16px;
+  --shadow-sm:0 1px 2px rgba(16,24,40,.06),0 4px 14px rgba(16,24,40,.05);
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth}
-body{margin:0;font-family:Archivo,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
-button{font-family:inherit;cursor:pointer}
-input,select,textarea{font-family:inherit;font-size:14px}
+body{margin:0;font-family:Archivo,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer;transition:transform .06s ease,box-shadow .15s ease,background .15s ease}
+button:active{transform:scale(.98)}
+input,select,textarea{font-family:inherit;font-size:15px}
 
 /* Cabeçalho */
-header{background:var(--brand-bg);color:#f7f5ef;position:sticky;top:0;z-index:20}
-.brand{max-width:768px;margin:0 auto;padding:8px 14px;display:flex;align-items:center;gap:10px}
-.logo{width:28px;height:28px;background:var(--accent);color:#17181a;border-radius:6px;display:grid;place-items:center;font-weight:800;font-size:15px;flex-shrink:0}
+header{background:linear-gradient(180deg,#1d2026,var(--brand-bg));color:#f7f5ef;position:sticky;top:0;z-index:30;box-shadow:0 6px 20px rgba(16,24,40,.25)}
+.brand{max-width:768px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
+.logo{width:38px;height:38px;background:linear-gradient(145deg,#ffc61a,var(--accent));color:var(--accent-ink);border-radius:11px;display:grid;place-items:center;font-weight:900;font-size:19px;flex-shrink:0;box-shadow:0 4px 12px rgba(245,179,1,.45)}
 .brand-text{min-width:0;flex:1}
-.brand-text h1{margin:0;font-size:13px;font-weight:500;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brand-text h1 strong{font-weight:800}
-.brand-text p{margin:1px 0 0;font-size:11px;color:#a9a69b;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--go);flex-shrink:0;animation:pulse 1.6s infinite}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.brand-text h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand-text h1 strong{font-weight:900;letter-spacing:.06em}
+.brand-text p{margin:2px 0 0;font-size:12px;color:#a9aeb8;display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;background:#2fbf71;flex-shrink:0;animation:pulse 1.6s infinite;box-shadow:0 0 0 3px rgba(47,191,113,.18)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
 .header-meta{text-align:right;flex-shrink:0}
-.header-meta span{display:block;font-size:11px;color:#a9a69b}
+.header-meta span{display:block;font-size:12px;color:#a9aeb8}
 .header-meta span b{color:#fff}
-#settingsBtn{background:var(--accent);color:#17181a;border:0;border-radius:6px;font-size:11px;font-weight:700;padding:4px 8px;margin-top:3px}
-.stripe{height:2px;background:var(--accent)}
+#settingsBtn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:9px;font-size:12px;font-weight:800;padding:7px 12px;margin-top:5px;box-shadow:0 4px 12px rgba(245,179,1,.35)}
+.stripe{height:3px;background:linear-gradient(90deg,var(--accent),#ffd34d,var(--accent))}
 
-main{max-width:768px;margin:0 auto;padding:12px 12px 96px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-.panel h2{margin:0 0 10px;font-size:14px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
-.note{font-size:12px;color:var(--muted);margin:8px 0 0;line-height:1.5}
-.alert{border-radius:var(--radius);padding:12px;margin-bottom:12px;font-size:13px}
-.alert.red{background:var(--alert-bg);color:var(--alert-ink);border:2px solid var(--danger)}
-.alert.amber{background:var(--warn-bg);color:var(--warn-ink);border:1px solid #f0dfad}
-.alert b{text-transform:uppercase}
-.alert .dock-btn{display:block;width:100%;text-align:left;background:transparent;border:0;color:inherit;font-size:13px;font-weight:600;padding:6px 0 0;text-decoration:underline}
+main{max-width:768px;margin:0 auto;padding:14px 12px 110px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
+.panel h2{margin:0 0 12px;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;display:flex;align-items:center;gap:8px}
+.panel h2::before{content:"";width:4px;height:16px;border-radius:2px;background:var(--accent);flex-shrink:0}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.panel-head h2{margin:0}
+.note{font-size:12.5px;color:var(--muted);margin:8px 0 0;line-height:1.55}
+.alert{border-radius:var(--radius);padding:14px 16px;margin-bottom:12px;font-size:13.5px;box-shadow:var(--shadow-sm)}
+.alert.red{background:var(--alert-bg);color:var(--alert-ink);border:1.5px solid var(--danger)}
+.alert.amber{background:var(--warn-bg);color:var(--warn-ink);border:1px solid #eed9a0}
+.alert b{text-transform:uppercase;letter-spacing:.02em}
+.alert .dock-btn{display:block;width:100%;text-align:left;background:transparent;border:0;color:inherit;font-size:13.5px;font-weight:700;padding:8px 0 0;text-decoration:underline;text-underline-offset:3px}
 
 /* Resumo do dia */
-.day-summary{font-size:14px;font-weight:600;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.day-summary{font-size:15px;font-weight:600;display:flex;gap:12px;align-items:center;justify-content:space-between}
 .day-summary span{flex:1}
 .summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
-.kpi-label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.04em}
-.summary b{display:block;font-size:22px;font-weight:800;font-family:Archivo,system-ui,sans-serif;line-height:1.15}
+.kpi-label{display:block;font-size:11px;font-weight:800;text-transform:uppercase;color:var(--muted);letter-spacing:.07em}
+.summary b{display:block;font-size:30px;font-weight:900;line-height:1.1;letter-spacing:-.01em}
 .summary b.green{color:var(--go)}
 .kpi-sub{font-size:12px;color:var(--muted)}
-.progress-track{height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:6px}
-.progress-fill{height:100%;background:var(--go);border-radius:99px}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.progress-track{height:7px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:8px}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--go),#2fbf71);border-radius:99px;transition:width .4s ease}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .actions-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-button.yellow{background:var(--accent);color:#17181a;border:0;border-radius:8px;font-size:12px;font-weight:700;padding:8px 14px;text-transform:uppercase}
-button.dark{background:var(--brand-bg);color:#f7f5ef;border:0;border-radius:8px;font-size:12px;font-weight:700;padding:8px 14px;text-transform:uppercase}
-button.green{background:var(--go);color:#fff;border:0;border-radius:8px;font-size:13px;font-weight:700;padding:10px 14px;text-transform:uppercase}
-button.green.big,button.dark.big{text-align:left;text-transform:uppercase}
-button.big small{display:block;font-size:11px;font-weight:500;text-transform:none;opacity:.85;margin-top:2px}
-button.primary{background:var(--accent);color:#17181a;border:0;border-radius:8px;font-size:14px;font-weight:700;padding:11px 16px}
-button.ghost{background:transparent;border:1px solid var(--line);border-radius:8px;font-size:13px;padding:9px 12px;color:var(--muted)}
-button.danger{background:transparent;border:1px solid #ebcdcd;color:var(--danger);border-radius:8px;font-size:13px;padding:8px 12px}
+button.yellow{background:var(--accent);color:var(--accent-ink);border:0;border-radius:11px;font-size:12px;font-weight:800;padding:10px 16px;text-transform:uppercase;letter-spacing:.04em;box-shadow:0 4px 12px rgba(245,179,1,.35)}
+button.dark{background:var(--brand-bg);color:#f7f5ef;border:0;border-radius:11px;font-size:12px;font-weight:800;padding:10px 16px;text-transform:uppercase;letter-spacing:.04em}
+button.green{background:var(--go);color:#fff;border:0;border-radius:12px;font-size:13px;font-weight:800;padding:13px 16px;text-transform:uppercase;letter-spacing:.04em;box-shadow:0 6px 16px rgba(28,124,67,.3)}
+button.green.big,button.dark.big{text-align:left;text-transform:uppercase;padding:14px 16px;border-radius:14px;font-size:14px}
+button.big small{display:block;font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;opacity:.85;margin-top:3px}
+button.primary{background:linear-gradient(180deg,#ffc61a,var(--accent));color:var(--accent-ink);border:0;border-radius:12px;font-size:15px;font-weight:800;padding:14px 18px;box-shadow:0 6px 16px rgba(245,179,1,.4)}
+button.ghost{background:var(--surface);border:1.5px solid var(--line);border-radius:11px;font-size:13px;font-weight:600;padding:11px 14px;color:var(--muted)}
+button.danger{background:var(--surface);border:1.5px solid #f0d2d0;color:var(--danger);border-radius:11px;font-size:13px;font-weight:600;padding:10px 14px}
+.actions button:not(.primary):not(.ghost):not(.danger):not(.yellow):not(.dark):not(.green){background:var(--surface-2);border:1.5px solid var(--line);border-radius:11px;font-size:13.5px;font-weight:700;padding:12px 14px;color:var(--ink)}
+#batchBtn{background:linear-gradient(180deg,#ffc61a,var(--accent));color:var(--accent-ink);border:0;border-radius:12px;font-size:15px;font-weight:800;padding:14px 18px;width:100%;margin-top:12px;box-shadow:0 6px 16px rgba(245,179,1,.4)}
+#batchCheckedBtn{background:var(--go);color:#fff;border:0;border-radius:12px;font-size:15px;font-weight:800;padding:14px 18px;width:100%;margin-top:12px;box-shadow:0 6px 16px rgba(28,124,67,.3)}
 
 /* Faixa de atenção */
-.attention{width:100%;text-align:left;border:0;border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;font-size:13px}
+.attention{width:100%;text-align:left;border:0;border-radius:var(--radius);padding:14px 16px;margin-bottom:12px;font-size:13.5px;box-shadow:var(--shadow-sm)}
 .attention.amber{background:var(--warn-bg);color:var(--warn-ink)}
 .attention.red{background:var(--alert-bg);color:var(--alert-ink)}
-.attention b{display:block;font-size:13px;text-transform:uppercase}
-.attention span{font-size:14px;font-weight:600}
+.attention b{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.attention span{font-size:14.5px;font-weight:600}
 
 /* Docas */
-.section-head{display:flex;justify-content:space-between;align-items:baseline;margin:4px 2px 8px}
-.section-head h2{margin:0;font-size:14px;font-weight:700;text-transform:uppercase}
-.docks{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
-.dock{min-width:116px;flex-shrink:0;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px;text-align:left}
-.dock.active{background:var(--accent);border-color:var(--accent)}
-.dock b{display:block;font-size:16px;font-weight:800;text-transform:uppercase}
-.dock small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
-.dock .mini{height:4px;background:var(--surface-2);border-radius:99px;margin-top:8px;overflow:hidden}
-.dock .mini i{display:block;height:100%;background:var(--accent)}
+.section-head{display:flex;justify-content:space-between;align-items:baseline;margin:6px 2px 10px}
+.section-head h2{margin:0;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.07em}
+.docks{display:flex;gap:9px;overflow-x:auto;padding:2px 2px 8px;margin-bottom:12px;scrollbar-width:none}
+.docks::-webkit-scrollbar{display:none}
+.dock{min-width:118px;flex-shrink:0;background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:12px;text-align:left;box-shadow:var(--shadow-sm)}
+.dock.active{background:var(--brand-bg);border-color:var(--brand-bg);color:#f7f5ef}
+.dock b{display:block;font-size:16px;font-weight:900;text-transform:uppercase;letter-spacing:.02em}
+.dock small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.dock.active small{color:#c8cdd6}
+.dock .mini{height:5px;background:var(--surface-2);border-radius:99px;margin-top:10px;overflow:hidden}
+.dock.active .mini{background:rgba(255,255,255,.18)}
+.dock .mini i{display:block;height:100%;background:var(--accent);border-radius:99px}
 
 /* Barra fixa: abas, busca, filtros */
-.sticky-bar{position:sticky;top:0;z-index:10;background:var(--bg);padding:8px 0;margin-bottom:10px}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-.tab{background:#e7e6e1;border:0;border-radius:8px;font-size:13px;font-weight:700;text-transform:uppercase;padding:8px 12px;color:var(--ink)}
-.tab.active{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.tab.on{background:var(--accent)}
+.sticky-bar{position:sticky;top:67px;z-index:10;background:var(--bg);padding:8px 0 10px;margin-bottom:10px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px;background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:4px}
+.tab{flex:1;background:transparent;border:0;border-radius:9px;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:10px 8px;color:var(--muted);white-space:nowrap}
+.tab.active{background:var(--surface);color:var(--ink);box-shadow:0 2px 8px rgba(16,24,40,.12)}
+.tab.on{background:var(--accent);color:var(--accent-ink)}
 .filters-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-input,select,textarea{width:100%;padding:10px 11px;border:1px solid #cfd5d1;border-radius:8px;background:#fff;color:var(--ink)}
-input:focus,select:focus,textarea:focus{outline:none;border-color:#7fb5a8;box-shadow:0 0 0 3px rgba(31,106,90,.08)}
-label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px;color:#3d4a52}
+input,select,textarea{width:100%;min-height:48px;padding:12px 13px;border:1.5px solid #d4d9de;border-radius:12px;background:#fff;color:var(--ink)}
+textarea{min-height:0;line-height:1.5}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px rgba(245,179,1,.22)}
+label{display:block;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin:14px 0 6px;color:var(--muted)}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.actions-row{grid-template-columns:1fr}}
 
+/* Registro rápido */
+.quick-toggle{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0;cursor:pointer;user-select:none}
+.quick-toggle input{appearance:none;-webkit-appearance:none;width:44px;height:26px;min-height:0;border-radius:99px;background:#cfd6dd;border:0;position:relative;cursor:pointer;transition:background .2s ease;padding:0;flex-shrink:0}
+.quick-toggle input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(16,24,40,.3);transition:left .2s ease}
+.quick-toggle input:checked{background:var(--accent)}
+.quick-toggle input:checked::after{left:21px}
+.quick-toggle input:focus{box-shadow:0 0 0 4px rgba(245,179,1,.22)}
+#formPanel.quick .optional{display:none!important}
+
 /* Cartão de pedido */
-.order{background:#fff;border:1px solid var(--line);border-left:6px solid #c9c7bd;border-radius:8px;padding:10px 12px 12px 12px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.order{background:var(--surface);border:1px solid var(--line);border-left:5px solid #c9ced6;border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:var(--shadow-sm)}
 .order.stopped2{border-left-color:var(--accent)}
-.order.stopped4{border-left-color:var(--danger);box-shadow:0 0 0 1px rgba(179,38,30,.25)}
-.order.stopped7{border-left-width:10px}
+.order.stopped4{border-left-color:var(--danger);box-shadow:0 0 0 1.5px rgba(192,39,29,.35),var(--shadow-sm)}
+.order.stopped7{border-left-width:9px}
 .order.shipped{border-left-color:var(--go)}
 .order-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
-.client-btn{background:none;border:0;padding:0;font-size:15px;font-weight:700;text-align:left;color:var(--ink);text-transform:uppercase}
-.vol-box{background:#f0f0ec;border-radius:6px;padding:4px 10px;text-align:center;flex-shrink:0}
-.vol-box b{display:block;font-size:18px;font-weight:800;line-height:1.1}
-.vol-box span{font-size:11px;color:var(--muted)}
-.order-sub{font-size:12.5px;color:var(--muted);margin:4px 0 0}
-.order-meta{font-size:12px;color:var(--muted);margin:6px 0 0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
-.dock-chip{background:var(--brand-bg);color:#f7f5ef;border-radius:5px;padding:2px 7px;font-size:11px;font-weight:700}
-.badge{display:inline-block;padding:3px 8px;border-radius:5px;font-size:12px;font-weight:700}
+.client-btn{background:none;border:0;padding:0;font-size:16px;font-weight:800;text-align:left;color:var(--ink);text-transform:uppercase;letter-spacing:.01em;line-height:1.3}
+.vol-box{background:var(--surface-2);border:1px solid var(--line);border-radius:11px;padding:6px 12px;text-align:center;flex-shrink:0}
+.vol-box b{display:block;font-size:20px;font-weight:900;line-height:1.05}
+.vol-box span{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.order-sub{font-size:13px;color:var(--muted);margin:5px 0 0}
+.order-meta{font-size:12.5px;color:var(--muted);margin:8px 0 0;display:flex;flex-wrap:wrap;gap:5px 8px;align-items:center}
+.dock-chip{background:var(--brand-bg);color:#f7f5ef;border-radius:7px;padding:3px 9px;font-size:11.5px;font-weight:800;letter-spacing:.02em}
+.badge{display:inline-block;padding:4px 10px;border-radius:99px;font-size:12px;font-weight:800}
 .badge.red{background:var(--alert-bg);color:var(--alert-ink)}
-.badge.green{background:#e7f3ea;color:var(--go)}
+.badge.green{background:#e6f4ec;color:var(--go)}
 .badge.amber{background:var(--warn-bg);color:var(--warn-ink)}
-.badge.gray{background:#f0f0ec;color:var(--muted)}
-.return-box{background:var(--warn-bg);border-radius:6px;padding:8px 10px;font-size:12px;color:var(--warn-ink);margin-top:8px}
-.photo-sec{background:#f6f6f3;border-radius:6px;padding:8px;margin-top:8px;font-size:14px}
-.photo-sec .thumb{width:44px;height:44px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px}
-.order .actions{margin-top:10px}
-.order .actions button{flex:1;font-size:16px;font-weight:800;text-transform:uppercase;padding:10px}
-.order .actions .ship{background:var(--go);color:#fff;border:0;border-radius:8px}
-.order .actions .edit{background:#fff;border:1px solid var(--line);border-radius:8px;flex:0 0 auto;font-size:13px}
+.badge.gray{background:var(--surface-2);color:var(--muted)}
+.return-box{background:var(--warn-bg);border-radius:11px;padding:10px 12px;font-size:13px;color:var(--warn-ink);margin-top:10px}
+.photo-sec{background:var(--surface-2);border-radius:11px;padding:10px 12px;margin-top:10px;font-size:14px}
+.photo-sec .thumb{width:46px;height:46px;object-fit:cover;border-radius:9px;vertical-align:middle;margin-right:9px}
+.order .actions{margin-top:12px}
+.order .actions button{flex:1;font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:13px;min-height:48px}
+.order .actions .ship{background:var(--go);color:#fff;border:0;border-radius:12px;box-shadow:0 6px 16px rgba(28,124,67,.3)}
+.order .actions .edit{background:var(--surface);border:1.5px solid var(--line);border-radius:12px;flex:0 0 auto;font-size:13px}
 .order .actions .danger{flex:0 0 auto}
 
+/* Revisão da baixa em lote */
+#batchResult ul{list-style:none;margin:10px 0;padding:0;display:grid;gap:8px}
+#batchResult li{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:11px 13px}
+#batchResult li.divergente{background:var(--warn-bg);border-color:#eed9a0}
+#batchResult li label{display:flex;gap:10px;align-items:flex-start;margin:0;font-size:14px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer}
+#batchResult input[type=checkbox]{width:22px;height:22px;min-height:0;flex-shrink:0;accent-color:var(--go);margin-top:1px}
+.vol-ok{color:var(--go);font-weight:800}
+.vol-div{color:var(--warn-ink);font-weight:800}
+
 /* Barra inferior fixa */
-.bottom-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:linear-gradient(transparent,var(--bg) 30%);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
-.bottom-inner{max-width:768px;margin:0 auto;display:flex;gap:8px}
-.bottom-bar button{border-radius:8px;font-size:16px;font-weight:800;text-transform:uppercase;padding:10px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
-.bottom-bar .scan{flex:1;background:#fff;border:2px solid var(--accent);color:var(--ink)}
-.bottom-bar .register{flex:1.5;background:var(--accent);border:0;color:#17181a}
-dialog{border:1px solid var(--line);border-radius:12px;padding:18px;max-width:92vw;width:420px}
-dialog h3{margin:0 0 10px;font-size:16px}
+.bottom-bar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(236,238,241,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid rgba(16,24,40,.08);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.bottom-inner{max-width:768px;margin:0 auto;display:flex;gap:9px}
+.bottom-bar button{border-radius:14px;font-size:16px;font-weight:900;text-transform:uppercase;letter-spacing:.03em;padding:15px 10px;min-height:56px}
+.bottom-bar .scan{flex:1;background:var(--surface);border:2px solid var(--accent);color:var(--ink);box-shadow:var(--shadow-sm)}
+.bottom-bar .register{flex:1.5;background:linear-gradient(180deg,#ffc61a,var(--accent));border:0;color:var(--accent-ink);box-shadow:0 8px 20px rgba(245,179,1,.45)}
+dialog{border:0;border-radius:20px;padding:22px;max-width:92vw;width:440px;box-shadow:0 24px 60px rgba(16,24,40,.35)}
+dialog::backdrop{background:rgba(16,20,28,.55);backdrop-filter:blur(3px)}
+dialog h3{margin:0 0 6px;font-size:17px;font-weight:800}
 dialog textarea{margin-top:4px}
 .hidden{display:none!important}
-
 </style>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
@@ -208,7 +238,7 @@ dialog textarea{margin-top:4px}
   <div id="orderList"></div>
 
   <section class="panel" id="formPanel">
-    <h2>Registrar pedido na doca</h2>
+    <div class="panel-head"><h2>Registrar pedido na doca</h2><label class="quick-toggle">⚡ Rápido<input type="checkbox" id="quickToggle"></label></div>
     <form id="orderForm">
       <input type="hidden" id="editId">
       <div class="grid">
@@ -216,16 +246,16 @@ dialog textarea{margin-top:4px}
         <div><label for="orderNumber">Nº do pedido *</label><input id="orderNumber" required inputmode="numeric" placeholder="Ex.: 942025085"></div>
         <div><label for="clientName">Cliente *</label><input id="clientName" required list="clientList" placeholder="Nome do cliente" autocomplete="off"><datalist id="clientList"></datalist></div>
         <div><label for="volumes">Volumes (quantidade total) *</label><input id="volumes" type="number" min="1" required placeholder="Ex.: 67 — número da direita de “36 of 67”"></div>
-        <div><label for="destCity">Cidade destino (interior do AM)</label><select id="destCity"><option value="">— sem cidade do interior —</option></select><p class="note" style="margin:0">Barco → Doca 6 Porto · Carro → Doca 7 Rodoviária (a doca muda sozinha).</p></div>
+        <div class="optional"><label for="destCity">Cidade destino (interior do AM)</label><select id="destCity"><option value="">— sem cidade do interior —</option></select><p class="note" style="margin:0">Barco → Doca 6 Porto · Carro → Doca 7 Rodoviária (a doca muda sozinha).</p></div>
         <div><label for="dockId">Doca *</label><select id="dockId"></select><p class="note" id="dockSuggestion" hidden></p></div>
-        <div><label for="neighborhood">Bairro</label><input id="neighborhood" list="bairroList" placeholder="Digite as primeiras letras"><datalist id="bairroList"></datalist></div>
+        <div class="optional"><label for="neighborhood">Bairro</label><input id="neighborhood" list="bairroList" placeholder="Digite as primeiras letras"><datalist id="bairroList"></datalist></div>
         <div><label for="labelAt">Data e hora da etiqueta *</label><input id="labelAt" type="datetime-local" required></div>
-        <div><label for="zone">Zona / Praça</label><input id="zone" placeholder="Ex.: 23 - Adrianópolis"></div>
-        <div><label for="conferenteName">Conferente (da etiqueta)</label><input id="conferenteName" placeholder="Ex.: 480 - VICTOR DAVID S"></div>
-        <div><label for="separadorName">Separador (da etiqueta)</label><input id="separadorName" placeholder="Ex.: 602 - GABRIEL REYES"></div>
+        <div class="optional"><label for="zone">Zona / Praça</label><input id="zone" placeholder="Ex.: 23 - Adrianópolis"></div>
+        <div class="optional"><label for="conferenteName">Conferente (da etiqueta)</label><input id="conferenteName" placeholder="Ex.: 480 - VICTOR DAVID S"></div>
+        <div class="optional"><label for="separadorName">Separador (da etiqueta)</label><input id="separadorName" placeholder="Ex.: 602 - GABRIEL REYES"></div>
       </div>
-      <label for="labelPhoto">Foto da etiqueta (opcional — fica salva junto com o pedido)</label>
-      <input id="labelPhoto" type="file" accept="image/*">
+      <label class="optional" for="labelPhoto">Foto da etiqueta (opcional — fica salva junto com o pedido)</label>
+      <input class="optional" id="labelPhoto" type="file" accept="image/*">
       <div class="actions" style="margin-top:8px;">
         <button id="scanLabelBtn" type="button">📷 Ler etiqueta da foto</button>
         <button id="liveScanBtn" type="button">🎥 Escanear ao vivo</button>
@@ -234,12 +264,12 @@ dialog textarea{margin-top:4px}
       <video id="liveVideo" autoplay playsinline muted hidden style="width:100%;max-height:260px;background:#111;border-radius:8px;margin-top:8px;"></video>
       <input id="scanLabelInput" type="file" accept="image/*" capture="environment" hidden>
       <p class="note" id="scanStatus">A foto lê o código de barras (O.S. na hora) e o texto impresso: pedido, O.S., nome do cliente, bairro, volumes (total do pedido — número da direita de “X of Y”), data/hora da etiqueta e os nomes do conferente e do separador. O texto precisa de internet e pode errar — confira tudo antes de registrar.</p>
-      <label for="pasteLabelText">Colar texto da etiqueta (do Google Lens)</label>
-      <textarea id="pasteLabelText" rows="4" placeholder="Copie o texto no Google Lens e cole aqui — ex.: N.Ped 942025085, O.S. 1180644, CLIENTE: MARIA SILVA, BAIRRO: ADRIANOPOLIS, 36 of 67, 08/12/2026 08:29"></textarea>
-      <div class="actions" style="margin-top:8px;">
+      <label class="optional" for="pasteLabelText">Colar texto da etiqueta (do Google Lens)</label>
+      <textarea class="optional" id="pasteLabelText" rows="4" placeholder="Copie o texto no Google Lens e cole aqui — ex.: N.Ped 942025085, O.S. 1180644, CLIENTE: MARIA SILVA, BAIRRO: ADRIANOPOLIS, 36 of 67, 08/12/2026 08:29"></textarea>
+      <div class="actions optional" style="margin-top:8px;">
         <button id="pasteLabelBtn" type="button">📋 Preencher com o texto colado</button>
       </div>
-      <p class="note" id="pasteStatus">Se a foto não ler direito, abra o Google Lens, copie o texto da etiqueta e cole aqui — os campos preenchem sozinhos ao colar: pedido, O.S., cliente, bairro, volumes, data/hora, conferente e separador. Confira tudo antes de registrar.</p>
+      <p class="note optional" id="pasteStatus">Se a foto não ler direito, abra o Google Lens, copie o texto da etiqueta e cole aqui — os campos preenchem sozinhos ao colar: pedido, O.S., cliente, bairro, volumes, data/hora, conferente e separador. Confira tudo antes de registrar.</p>
       <div id="duplicateWarning" class="alert amber" hidden></div>
       <button class="primary" type="submit" id="submitBtn">Registrar pedido</button>
       <button type="button" class="ghost" id="cancelEditBtn" hidden>Cancelar edição</button>
@@ -248,7 +278,7 @@ dialog textarea{margin-top:4px}
 
   <section class="panel" id="batchPanel">
     <h2>Baixa em lote pelo mapa do motorista</h2>
-    <p class="note">Cole os números dos pedidos do mapa, um por linha — ou tire a foto do mapa para ler os números dos pedidos. O sistema dá baixa só nos pedidos que estão na doca. Pedidos não encontrados ficam listados para conferência.</p>
+    <p class="note">Cole os números dos pedidos do mapa, um por linha. Para conferir os volumes, escreva o pedido e os volumes na mesma linha (ex.: 942025085 67). Ou tire a foto do mapa: a página lê os pedidos e os volumes e avisa quando não batem com o registrado — divergência vem desmarcada na revisão.</p>
     <div class="actions" style="margin-bottom:8px;">
       <button id="scanMapBtn" type="button">📷 Ler mapa por foto</button>
     </div>
@@ -264,7 +294,7 @@ dialog textarea{margin-top:4px}
     <div id="closingsList"><p class="note">Nenhum fechamento salvo ainda.</p></div>
   </section>
 
-  <p class="note">Versão independente, sem servidor: os dados ficam só neste navegador (armazenamento local). Começa vazia, sem pedidos registrados.</p>
+  <p class="note">Versão independente, sem servidor: os dados ficam só neste navegador. Depois de abrir uma vez com internet, a página funciona também sem sinal — só a primeira leitura de foto precisa de internet.</p>
 </main>
 
 <nav class="bottom-bar">
@@ -418,7 +448,7 @@ let state = load();
 let filter = {status:'na_doca', dockId:null, search:'', bairro:'', city:'', oldestFirst:true, attention:false};
 let editingId = null;
 const SETTINGS_KEY = 'controleDocasSettingsV1';
-function loadSettings(){ try{ return Object.assign({name:'Gerson Fernandes', code:'413', shift:'Manhã'}, JSON.parse(localStorage.getItem(SETTINGS_KEY))||{}); }catch(e){ return {name:'Gerson Fernandes', code:'413', shift:'Manhã'}; } }
+function loadSettings(){ try{ return Object.assign({name:'Gerson Fernandes', code:'413', shift:'Manhã', quickMode:false}, JSON.parse(localStorage.getItem(SETTINGS_KEY))||{}); }catch(e){ return {name:'Gerson Fernandes', code:'413', shift:'Manhã', quickMode:false}; } }
 let settings = loadSettings();
 function saveSettings(){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
 function renderHeader(){
@@ -449,6 +479,18 @@ const tempoParado = o => {
 const fmtDate = iso => { if(!iso) return ''; const d=new Date(iso); return d.toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}); };
 const todayStr = () => new Date().toISOString().slice(0,10);
 const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function preencherDataAgora(){
+  const el = $('labelAt');
+  if(el && !el.value){
+    const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    el.value = d.toISOString().slice(0,16);
+  }
+}
+function aplicarModoRapido(){
+  const on = !!settings.quickMode;
+  document.getElementById('formPanel').classList.toggle('quick', on);
+  const t = $('quickToggle'); if(t) t.checked = on;
+}
 
 // Sugestão de doca pelo banco de bairros e cidades cadastrados:
 // bairro da Zona Norte -> Doca 5 Norte; Sul -> Doca 3 Sul; Leste -> Doca 4
@@ -893,7 +935,8 @@ async function lerEtiqueta(file){
   else if(lidos.length) st.textContent = 'Li só: ' + lidos.join(' · ') + ' — complete o resto à mão.';
   else { beepErro(); st.textContent = 'Não encontrei pedido nem O.S. na foto. Digite os números à mão.'; }
 }
-function mostrarRevisaoLote(nums){
+function mostrarRevisaoLote(nums, volsMapa){
+  volsMapa = volsMapa || {};
   const encontrados = [], naoEncontrados = [];
   nums.forEach(n=>{
     const o = state.orders.find(x=>x.orderNumber===n && x.status==='na_doca');
@@ -902,7 +945,16 @@ function mostrarRevisaoLote(nums){
   let h = '';
   if(encontrados.length){
     h += '<p><strong>Encontrados na doca (' + encontrados.length + '):</strong></p><ul>' +
-      encontrados.map(o=>'<li><label><input type="checkbox" class="loteCheck" value="' + esc(o.orderNumber) + '" checked> Pedido ' + esc(o.orderNumber) + ' — ' + esc(o.clientName) + ' · ' + esc(o.volumes) + ' vol. · ' + esc(dockName(o.dockId)) + '</label></li>').join('') + '</ul>' +
+      encontrados.map(o=>{
+        const vm = volsMapa[o.orderNumber];
+        const div = vm != null && Number(vm) !== Number(o.volumes);
+        const info = vm == null
+          ? esc(o.volumes) + ' vol. registrados'
+          : div
+            ? '<span class="vol-div">⚠ Mapa: ' + esc(vm) + ' vol. · Registrado: ' + esc(o.volumes) + ' vol. — confira antes de dar baixa</span>'
+            : '<span class="vol-ok">✓ ' + esc(o.volumes) + ' vol. — confere com o mapa</span>';
+        return '<li' + (div ? ' class="divergente"' : '') + '><label><input type="checkbox" class="loteCheck" value="' + esc(o.orderNumber) + '"' + (div ? '' : ' checked') + '> <span>Pedido ' + esc(o.orderNumber) + ' — ' + esc(o.clientName) + ' · ' + esc(dockName(o.dockId)) + '<br>' + info + '</span></label></li>';
+      }).join('') + '</ul>' +
       '<button id="batchCheckedBtn" type="button">Dar baixa nos marcados</button>';
   }
   if(naoEncontrados.length) h += '<p class="note">Não encontrados / já embarcados: ' + esc(naoEncontrados.join(', ')) + '</p>';
@@ -918,22 +970,41 @@ function mostrarRevisaoLote(nums){
     $('batchResult').innerHTML = '<p><strong>' + shipped + ' pedido(s) com baixa.</strong></p>';
   };
 }
+function extrairPedidosMapa(texto){
+  const nums = [], vols = {};
+  String(texto||'').split(/\n+/).forEach(linha=>{
+    const m = linha.match(/\b\d{9}\b/);
+    if(!m) return;
+    const ped = m[0];
+    if(!nums.includes(ped)) nums.push(ped);
+    const resto = linha.replace(ped, ' ');
+    const candidatos = (resto.match(/\b\d{1,3}\b/g) || []).map(Number).filter(v=>v>=1 && v<=999);
+    if(candidatos.length && vols[ped] == null) vols[ped] = candidatos[candidatos.length-1];
+  });
+  if(!nums.length){
+    (String(texto||'').match(/\b\d{9}\b/g) || []).forEach(n=>{ if(!nums.includes(n)) nums.push(n); });
+  }
+  return {nums, vols};
+}
 async function lerMapa(file){
   const st = $('mapScanStatus');
   st.textContent = 'Lendo o mapa… pode levar alguns segundos.';
   try{
     let texto = await ocrTexto(file, false);
-    let nums = Array.from(new Set((texto.match(/\b\d{9}\b/g) || [])));
-    if(nums.length < 1){ texto = await ocrTexto(file, true); nums = Array.from(new Set((texto.match(/\b\d{9}\b/g) || []))); }
-    if(!nums.length){ st.textContent = 'Não encontrei números de pedido no mapa. Digite ou cole os números na lista.'; return; }
-    $('batchList').value = nums.join('\n');
-    st.textContent = 'Encontrei ' + nums.length + ' número(s) de pedido. Confira a lista abaixo e toque em “Dar baixa em lote”.';
-    mostrarRevisaoLote(nums);
-  }catch(e){ st.textContent = 'Não consegui ler o mapa (precisa de internet). Cole os números na lista.'; }
+    let lidos = extrairPedidosMapa(texto);
+    if(!lidos.nums.length){ texto = await ocrTexto(file, true); lidos = extrairPedidosMapa(texto); }
+    if(!lidos.nums.length){ st.textContent = 'Não encontrei números de pedido no mapa. Digite ou cole os números na lista.'; return; }
+    $('batchList').value = lidos.nums.map(n=> lidos.vols[n] ? n + ' ' + lidos.vols[n] : n).join('\n');
+    st.textContent = 'Encontrei ' + lidos.nums.length + ' número(s) de pedido. Confira a revisão abaixo — divergência de volumes vem desmarcada.';
+    mostrarRevisaoLote(lidos.nums, lidos.vols);
+  }catch(e){ st.textContent = 'Não consegui ler o mapa (precisa de internet na primeira leitura). Cole os números na lista.'; }
 }
 
 document.addEventListener('DOMContentLoaded', ()=>{
   init();
+  if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+  aplicarModoRapido();
+  preencherDataAgora();
   setTimeout(()=>{ getOcrWorker().catch(()=>{}); }, 1500); // aquece o OCR em segundo plano
   document.querySelectorAll('.tab[data-status]').forEach(t=>t.onclick=()=>{ filter.status=t.dataset.status; syncTabs(); render(); });
   $('oldestFirstBtn').onclick = e => { filter.oldestFirst=!filter.oldestFirst; e.currentTarget.textContent = filter.oldestFirst ? 'Mais antigos primeiro ✓' : 'Mais recentes primeiro ✓'; e.currentTarget.setAttribute('aria-pressed', filter.oldestFirst); render(); };
@@ -953,6 +1024,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     document.getElementById('formPanel').scrollIntoView();
     $(faltando).focus();
   };
+  $('quickToggle').onchange = e=>{ settings.quickMode = e.target.checked; saveSettings(); aplicarModoRapido(); };
   $('settingsBtn').onclick = ()=>{ $('setName').value=settings.name; $('setCode').value=settings.code; $('setShift').value=settings.shift; $('settingsDialog').showModal(); };
   // Cópia de segurança: baixa/restaura pedidos e ajustes em um arquivo.
   const BACKUP_KEYS = [KEY, SETTINGS_KEY];
@@ -989,7 +1061,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     r.readAsText(f);
   });
   $('saveSettingsBtn').onclick = ()=>{ settings.name=$('setName').value.trim()||settings.name; settings.code=$('setCode').value.trim()||settings.code; settings.shift=$('setShift').value; saveSettings(); renderHeader(); $('settingsDialog').close(); };
-  $('cancelEditBtn').onclick = ()=>{ editingId=null; document.getElementById('orderForm').reset(); labelPhotoData=null; $('submitBtn').textContent='Registrar pedido'; $('cancelEditBtn').hidden=true; };
+  $('cancelEditBtn').onclick = ()=>{ editingId=null; document.getElementById('orderForm').reset(); preencherDataAgora(); labelPhotoData=null; $('submitBtn').textContent='Registrar pedido'; $('cancelEditBtn').hidden=true; };
   $('bairroFilter').onchange = e => { filter.bairro=e.target.value; renderOrders(); };
   $('destCity').addEventListener('change', e=>{
     const c = CITIES.find(x=>x.name===e.target.value); if(!c){ atualizarSugestaoDoca(); return; }
@@ -1048,7 +1120,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
         destCity:$('destCity').value, destAccess:(CITIES.find(x=>x.name===$('destCity').value)||{}).access||'',
         labelAt:$('labelAt').value, zone:$('zone').value.trim(), conferenteName:$('conferenteName').value.trim(),
         separadorName:$('separadorName').value.trim(), labelPhoto:labelPhotoData}); }
-      save(state); e.target.reset(); labelPhotoData=null; editingId=null;
+      save(state); e.target.reset(); preencherDataAgora(); labelPhotoData=null; editingId=null;
       $('submitBtn').textContent = 'Registrar pedido'; $('cancelEditBtn').hidden = true; render();
       alert('Pedido atualizado.');
       return;
@@ -1059,17 +1131,31 @@ document.addEventListener('DOMContentLoaded', ()=>{
       labelAt:$('labelAt').value, zone:$('zone').value.trim(), conferenteName:$('conferenteName').value.trim(),
       separadorName:$('separadorName').value.trim(), labelPhoto:labelPhotoData, proofPhoto:null,
       status:'na_doca', shippedAt:null, returnReason:'', returnedAt:null };
-    state.orders.push(order); save(state); e.target.reset(); labelPhotoData=null; render();
+    state.orders.push(order); save(state); e.target.reset(); preencherDataAgora(); labelPhotoData=null; render();
     alert('Pedido registrado na doca.');
   });
   $('batchBtn').onclick = ()=>{
-    const nums = $('batchList').value.split(/\s+/).map(s=>s.trim()).filter(Boolean);
-    let shipped=0; const notFound=[];
-    nums.forEach(n=>{ const o=state.orders.find(x=>x.orderNumber===n && x.status==='na_doca');
-      if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); if(o.labelPhoto && !o.proofPhoto) o.proofPhoto=o.labelPhoto; shipped++; }
-      else notFound.push(n); });
-    save(state); render();
-    $('batchResult').innerHTML=`<p><strong>${shipped} pedido(s) com baixa.</strong>${notFound.length?` Não encontrados / já embarcados: ${esc(notFound.join(', '))}`:''}</p>`;
+    const linhas = $('batchList').value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+    const nums = [], vols = {};
+    linhas.forEach(l=>{
+      const partes = l.split(/[\s;,-]+/).filter(Boolean);
+      const ped = partes.find(p=>/^\d{9}$/.test(p)) || partes[0];
+      if(!ped) return;
+      if(!nums.includes(ped)) nums.push(ped);
+      const v = partes.map(Number).find(n=>Number.isInteger(n) && n>=1 && n<=999 && String(n)!==ped);
+      if(v != null && vols[ped] == null) vols[ped] = v;
+    });
+    if(!nums.length){ $('batchResult').innerHTML = '<p class="note">Cole os números dos pedidos na lista primeiro.</p>'; return; }
+    if(!Object.keys(vols).length){
+      let shipped=0; const notFound=[];
+      nums.forEach(n=>{ const o=state.orders.find(x=>x.orderNumber===n && x.status==='na_doca');
+        if(o){ o.status='embarcado'; o.shippedAt=new Date().toISOString(); if(o.labelPhoto && !o.proofPhoto) o.proofPhoto=o.labelPhoto; shipped++; }
+        else notFound.push(n); });
+      save(state); render();
+      $('batchResult').innerHTML=`<p><strong>${shipped} pedido(s) com baixa.</strong>${notFound.length?` Não encontrados / já embarcados: ${esc(notFound.join(', '))}`:''}</p>`;
+      return;
+    }
+    mostrarRevisaoLote(nums, vols);
   };
   $('listenBtn').onclick = ()=>{
     const s=daySummaryText();

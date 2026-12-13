@@ -472,7 +472,15 @@ const BAIRROS = [
   ['Nova Esperança','Oeste'],['Campos Sales','Oeste'],['Presidente Vargas','Oeste'],['São Jorge','Oeste'],
 ].map(([name, zone]) => ({name, zone}));
 
-function load(){ try { return JSON.parse(localStorage.getItem(KEY)) || {orders:[], closings:[]}; } catch(e){ return {orders:[], closings:[]}; } }
+function load(){
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY)) || {orders:[], closings:[]};
+    // O.S. pode ter sido salva com zero na frente (0769776); o número
+    // impresso na etiqueta é sem o zero (769776).
+    (s.orders||[]).forEach(o=>{ if(o.osNumber) o.osNumber = String(o.osNumber).replace(/^0+/,''); });
+    return s;
+  } catch(e){ return {orders:[], closings:[]}; }
+}
 function save(state){ localStorage.setItem(KEY, JSON.stringify(state)); }
 let state = load();
 let filter = {status:'na_doca', dockId:null, search:'', bairro:'', city:'', oldestFirst:true, attention:false};
@@ -805,8 +813,12 @@ async function escanearAoVivo(){
 // novo com a imagem invertida.
 function osFromBarcode(code){
   const d = String(code||'').replace(/\D/g,'');
+  // Formato da etiqueta: 000 + O.S. em 7 posições (com zero na frente
+  // quando a O.S. tem 6 dígitos, ex.: 0769776) + volumes em 4 posições.
+  // O número impresso é sem o zero: 769776.
+  if(d.length === 14 && d.startsWith('000')) return d.slice(3,10).replace(/^0+/,'');
   const m = /^0{3}(\d{7})\d+$/.exec(d);
-  return m ? m[1] : '';
+  return m ? m[1].replace(/^0+/,'') : '';
 }
 function limparNomeEtiqueta(s){
   return String(s||'').replace(/\s*(conferente|separador|pra[çc]a|bairro|o\.?\s*s\.?\b|n\.?\s*ped\.?\b|data|volumes?).*/i, '').replace(/[^A-Za-zÀ-ú0-9 .'\-]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -833,15 +845,13 @@ function ajustarPedido(d){
   return d; // curto demais: mantém, o aviso de conferência pega
 }
 function ajustarOs(d){
-  d = String(d||'').replace(/\D/g,'');
-  if(d.length === 7) return d;
-  if(d.length > 7){
-    const semZeros = d.replace(/^0+/,'');
-    if(semZeros.length === 7) return semZeros;
-    return d.slice(0,7);
-  }
+  // A O.S. impressa tem 6 ou 7 dígitos e nunca começa com zero; o zero
+  // que aparece na leitura é enchimento do código de barras ou erro do OCR.
+  d = String(d||'').replace(/\D/g,'').replace(/^0+/,'');
+  if(d.length > 7) return d.slice(0,7); // dígito juntado do vizinho
   return d;
 }
+function osTamanhoCerto(os){ return !!os && (os.length===6 || os.length===7); }
 function parseEtiquetaTexto(texto){
   const t = String(texto||'').replace(/0\.\s*S/g,'O.S').replace(/\b0S\b/g,'OS');
   const tn = normalizarNumeros(t); // só para os números; os nomes usam o texto original
@@ -862,7 +872,7 @@ function parseEtiquetaTexto(texto){
     if(partido) pedido = partido[1] + partido[2];
   }
   let os = osM ? ajustarOs(osM[1]) : '';
-  if(os.length < 6) os = '';
+  if(os.length < 5) os = '';
   // Cliente: linha "CLIENTE: NOME" (ou "CLIENTE NOME")
   let cliente = '';
   const cli = /cliente\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
@@ -898,10 +908,10 @@ function preencherDaEtiqueta(ach){
   if(ach.conferente) $('conferenteName').value = ach.conferente;
   atualizarSugestaoDoca();
   $('orderNumber').classList.toggle('suspeito', !!ach.pedido && ach.pedido.length!==9);
-  $('osNumber').classList.toggle('suspeito', !!ach.os && ach.os.length!==7);
+  $('osNumber').classList.toggle('suspeito', !!ach.os && !osTamanhoCerto(ach.os));
   const lidos = [];
   if(ach.pedido) lidos.push('pedido ' + ach.pedido + (ach.pedido.length!==9 ? ' ⚠ ' + ach.pedido.length + ' dígitos, o certo é 9 — confira na etiqueta' : ''));
-  if(ach.os) lidos.push('O.S. ' + ach.os + (ach.os.length!==7 ? ' ⚠ ' + ach.os.length + ' dígitos, o certo é 7 — confira na etiqueta' : ''));
+  if(ach.os) lidos.push('O.S. ' + ach.os + (!osTamanhoCerto(ach.os) ? ' ⚠ ' + ach.os.length + ' dígitos, o certo é 6 ou 7 — confira na etiqueta' : ''));
   if(ach.cliente) lidos.push(ach.cliente);
   if(ach.bairro) lidos.push('bairro ' + ach.bairro);
   if(ach.volumes) lidos.push(ach.volumes + ' vol.');
@@ -992,12 +1002,12 @@ function mesclarLeitura(base, nova){
   // Número com o tamanho certo ganha do número com tamanho errado,
   // mesmo que o errado tenha sido lido primeiro.
   if(nova.pedido && nova.pedido.length===9 && out.pedido.length!==9) out.pedido = nova.pedido;
-  if(nova.os && nova.os.length===7 && out.os.length!==7) out.os = nova.os;
+  if(nova.os && osTamanhoCerto(nova.os) && !osTamanhoCerto(out.os)) out.os = nova.os;
   return out;
 }
-function votarNumero(valores, tamanho){
+function votarNumero(valores, tamanhos){
   const cont = {};
-  valores.filter(v=>v && v.length===tamanho).forEach(v=>{ cont[v] = (cont[v]||0) + 1; });
+  valores.filter(v=>v && tamanhos.includes(v.length)).forEach(v=>{ cont[v] = (cont[v]||0) + 1; });
   let melhorV = '', melhorN = 0;
   for(const v in cont){ if(cont[v] > melhorN){ melhorN = cont[v]; melhorV = v; } }
   return melhorV;
@@ -1011,12 +1021,12 @@ async function lerTextoEtiqueta(file){
     const l = parseEtiquetaTexto(texto);
     leituras.push(l);
     melhor = mesclarLeitura(melhor, l);
-    if(pontuarLeitura(melhor) >= 8 && melhor.pedido.length===9 && melhor.os.length===7) break;
-    if(t === 0 && melhor.pedido.length===9 && melhor.os.length===7 && melhor.cliente) break;
+    if(pontuarLeitura(melhor) >= 8 && melhor.pedido.length===9 && osTamanhoCerto(melhor.os)) break;
+    if(t === 0 && melhor.pedido.length===9 && osTamanhoCerto(melhor.os) && melhor.cliente) break;
   }
   // Se as tentativas discordarem, vale o número de tamanho certo mais votado.
-  melhor.pedido = votarNumero(leituras.map(l=>l.pedido), 9) || melhor.pedido;
-  melhor.os = votarNumero(leituras.map(l=>l.os), 7) || melhor.os;
+  melhor.pedido = votarNumero(leituras.map(l=>l.pedido), [9]) || melhor.pedido;
+  melhor.os = votarNumero(leituras.map(l=>l.os), [6,7]) || melhor.os;
   return melhor;
 }
 async function lerCodigoBarras(file){
@@ -1224,12 +1234,12 @@ document.addEventListener('DOMContentLoaded', ()=>{
   });
   $('orderForm').addEventListener('submit', e=>{
     e.preventDefault();
-    const os=$('osNumber').value.trim(), ped=$('orderNumber').value.trim();
+    const os=$('osNumber').value.trim().replace(/^0+/,''), ped=$('orderNumber').value.trim();
     const dup = state.orders.find(o=>o.osNumber===os || o.orderNumber===ped);
     const warn=$('duplicateWarning');
-    if((os.length!==7 || ped.length!==9) && e.submitter?.dataset?.confirmedLen !== os+'|'+ped){
+    if((!osTamanhoCerto(os) || ped.length!==9) && e.submitter?.dataset?.confirmedLen !== os+'|'+ped){
       warn.hidden=false;
-      warn.innerHTML=`<strong>Atenção — confira os números:</strong> ${os.length!==7?`a O.S. está com ${os.length} dígitos (o certo é 7). `:''}${ped.length!==9?`o pedido está com ${ped.length} dígitos (o certo é 9). `:''}Se estiver assim mesmo na etiqueta, clique em Registrar pedido de novo para confirmar.`;
+      warn.innerHTML=`<strong>Atenção — confira os números:</strong> ${!osTamanhoCerto(os)?`a O.S. está com ${os.length} dígitos (o certo é 6 ou 7). `:''}${ped.length!==9?`o pedido está com ${ped.length} dígitos (o certo é 9). `:''}Se estiver assim mesmo na etiqueta, clique em Registrar pedido de novo para confirmar.`;
       if(e.submitter) e.submitter.dataset.confirmedLen = os+'|'+ped;
       warn.scrollIntoView({block:'center'}); return;
     }

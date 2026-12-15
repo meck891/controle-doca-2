@@ -294,6 +294,8 @@ dialog textarea{margin-top:4px}
       <div class="actions" style="margin-top:8px;">
         <button id="scanLabelBtn" type="button">📷 Ler etiqueta da foto</button>
         <button id="liveScanBtn" type="button">🎥 Escanear ao vivo</button>
+        <button id="scanModeBtn" type="button">⚡ Ao vivo: Rápido</button>
+        <button id="scanNextBtn" type="button" hidden>✅ Registrar e escanear outra</button>
         <button id="stopLiveBtn" type="button" hidden>Parar câmera</button>
         <button id="torchBtn" type="button" hidden>🔦 Lanterna</button>
         <button id="captureLiveBtn" type="button" hidden>📸 Capturar e ler</button>
@@ -833,13 +835,22 @@ function beep(freq, dur){
 }
 function beepErro(){ beep(220, 0.3); try{ if(navigator.vibrate) navigator.vibrate([80,60,80]); }catch(e){} }
 
-// ---- Escanear etiqueta ao vivo (câmera) — SCAN_PRECISO_V3 ----
+// ---- Escanear etiqueta ao vivo (câmera) — SCAN_RAPIDO_V4 ----
+// Praticidade na doca: o padrão é RÁPIDO (O.S. do código + pedido, cliente
+// e volumes, para assim que o essencial sai). O modo Completa lê também
+// bairro, data/hora, separador e conferente. Alterna no botão ao lado.
 // Precisão: (1) a O.S. do código de barras só vale depois de lida 2x igual;
 // (2) em vez de UMA foto (que pode sair tremida), captura uma rajada de
 // quadros, mede a nitidez de cada um e lê o texto nos mais nítidos;
 // (3) o pedido é votado entre os quadros e número com tamanho errado NÃO
 // é preenchido — pede para reposicionar em vez de gravar número errado.
 let liveStream = null, liveRaf = null, liveDone = false, liveTrack = null, liveTorchOn = false, liveCapturando = false;
+let scanModoRapido = true;
+try{ scanModoRapido = localStorage.getItem('scanModo') !== 'completa'; }catch(e){}
+function atualizarBotaoModoScan(){
+  const b = $('scanModeBtn'); if(!b) return;
+  b.textContent = scanModoRapido ? '⚡ Ao vivo: Rápido' : '🔎 Ao vivo: Completa';
+}
 async function pararLive(){
   if(liveRaf) cancelAnimationFrame(liveRaf); liveRaf = null;
   if(liveStream){ liveStream.getTracks().forEach(t=>t.stop()); liveStream = null; }
@@ -882,15 +893,18 @@ function capturarQuadroLive(v, recortarGuia){
 }
 // Rajada: 4 quadros espaçados; devolve ordenados do mais nítido ao menos nítido.
 async function capturarRajadaLive(v){
-  await esperarLive(400); // foco/exposicao assentarem apos confirmar o codigo
+  const rapido = scanModoRapido;
+  await esperarLive(rapido ? 80 : 250); // foco assenta; no rápido não espera à toa
+  const total = rapido ? 3 : 6;
   const quadros=[];
-  for(let i=0;i<6;i++){
+  for(let i=0;i<total;i++){
     if(!liveStream) break;
     const score = nitidezQuadro(v);
     const recorte = await capturarQuadroLive(v, true);
-    const inteiro = await capturarQuadroLive(v, false);
+    // No rápido não codifica o quadro inteiro (só atrasa); o recorte basta.
+    const inteiro = rapido ? recorte : await capturarQuadroLive(v, false);
     if(recorte) quadros.push({ score: score, recorte: recorte, inteiro: inteiro || recorte });
-    if(i<5) await esperarLive(180);
+    if(i<total-1) await esperarLive(rapido ? 70 : 150);
   }
   quadros.sort((a,b)=>b.score-a.score);
   return quadros;
@@ -900,15 +914,20 @@ async function capturarRajadaLive(v){
 async function lerRajadaLive(quadros, osConhecida){
   let ach = { pedido:'', os: osConhecida||'', cliente:'', bairro:'', volumes:'', labelAt:'', separador:'', conferente:'' };
   const pedidos=[];
-  const quantos = Math.min(quadros.length, 4);
+  const rapido = scanModoRapido;
+  const quantos = Math.min(quadros.length, rapido ? 2 : 4);
+  const limite = Date.now() + (rapido ? 7000 : 14000); // teto de tempo: devolve parcial, não trava
   for(let i=0;i<quantos;i++){
+    if(i>0 && ach.pedido.length===9) break; // pedido já saiu: não lê outro quadro
+    if(Date.now() > limite) break;
     let l=null;
-    try{ l = await lerTextoEtiqueta(quadros[i].recorte, osConhecida, i===0 ? null : { tentativas:3, faixas:false }); }catch(e){}
+    try{ l = await lerTextoEtiqueta(quadros[i].recorte, osConhecida, { tentativas: i===0 ? (rapido?3:5) : 2, faixas: !rapido && i===0, rapido: rapido, limite: limite }); }catch(e){}
     if(l){ pedidos.push(l.pedido); ach = mesclarLeitura(ach, l); }
-    if(ach.pedido.length===9 && pontuarLeitura(ach) >= 7) break;
+    if(ach.pedido.length===9 && ach.cliente && ach.volumes) break; // essencial completo
+    if(!rapido && ach.pedido.length===9 && pontuarLeitura(ach) >= 7) break;
   }
-  // Etiqueta fora da moldura: tenta o quadro inteiro mais nítido.
-  if(pontuarLeitura(ach) < 5 && quadros.length && quadros[0].inteiro){
+  // Etiqueta fora da moldura: tenta o quadro inteiro mais nítido (só completa).
+  if(!rapido && pontuarLeitura(ach) < 5 && quadros.length && quadros[0].inteiro){
     try{
       const l = await lerTextoEtiqueta(quadros[0].inteiro, osConhecida, { tentativas:3, faixas:false });
       if(l){ pedidos.push(l.pedido); ach = mesclarLeitura(ach, l); }
@@ -922,6 +941,7 @@ async function lerRajadaLive(quadros, osConhecida){
 async function finalizarLeituraLive(os, manual){
   if(liveCapturando) return;
   liveCapturando = true; liveDone = true;
+  const t0 = performance.now();
   const st = $('scanStatus'), v = $('liveVideo');
   st.textContent = (os ? 'O.S. ' + os + ' confirmada. ' : '') + 'Segure firme — capturando os quadros mais nítidos da etiqueta…';
   const quadros = await capturarRajadaLive(v);
@@ -938,8 +958,10 @@ async function finalizarLeituraLive(os, manual){
   if(ach.pedido && ach.pedido.length!==9){ pedidoRejeitado = ach.pedido; ach.pedido=''; }
   if(ach.volumes && Number(ach.volumes) > 10000) ach.volumes='';
   const lidos = preencherDaEtiqueta(ach);
+  const segundos = ((performance.now()-t0)/1000).toFixed(1).replace('.', ',');
+  $('scanNextBtn').hidden = !(ach.pedido && ach.os);
   const faltam = [['pedido',ach.pedido],['cliente',ach.cliente],['bairro',ach.bairro],['volumes',ach.volumes],['data/hora',ach.labelAt],['separador',ach.separador],['conferente',ach.conferente]].filter(x=>!x[1]).map(x=>x[0]);
-  if(ach.pedido && ach.os){ beep(880,0.15); st.textContent='Lido ao vivo: ' + lidos.join(' · ') + '.' + (faltam.length ? ' Não li: ' + faltam.join(', ') + ' — escaneie de novo que o já lido fica, ou complete à mão.' : '') + ' Confira antes de registrar.'; }
+  if(ach.pedido && ach.os){ beep(880,0.15); st.textContent='⚡ Lido em ' + segundos + 's: ' + lidos.join(' · ') + '.' + (scanModoRapido ? ' Confira e toque em “✅ Registrar e escanear outra” para ir para a próxima etiqueta sem fechar nada.' : (faltam.length ? ' Não li: ' + faltam.join(', ') + ' — escaneie de novo que o já lido fica, ou complete à mão.' : '')) + ' Confira antes de registrar.'; }
   else if(ach.os && !ach.pedido){
     beepErro();
     st.textContent = 'O.S. ' + ach.os + ' lida, mas o pedido não saiu com 9 dígitos' + (pedidoRejeitado ? ' (li “' + pedidoRejeitado + '”, não confiei)' : '') + '. Toque em “Escanear ao vivo”, enquadre a etiqueta inteira na moldura, aproxime mais e segure firme — ou digite o pedido à mão.';
@@ -987,7 +1009,11 @@ async function escanearAoVivo(){
     $('torchBtn').hidden = !(caps && caps.torch);
     $('torchBtn').textContent = '🔦 Lanterna';
   }catch(e){ $('torchBtn').hidden = true; }
-  st.textContent = 'Enquadre a etiqueta INTEIRA dentro da moldura amarela, aproxime até o código de barras e o número preto do pedido ficarem grandes, e segure firme. A O.S. é confirmada 2x antes de capturar.';
+  getOcrWorker().catch(()=>{}); // aquece o OCR enquanto enquadra
+  $('scanNextBtn').hidden = true;
+  st.textContent = scanModoRapido
+    ? '⚡ Rápido: enquadre a etiqueta na moldura e segure firme — leio O.S., pedido, cliente e volumes e paro. Para bairro/data/separador, troque para Completa no botão ao lado.'
+    : '🔎 Completa: enquadre a etiqueta INTEIRA na moldura, aproxime e segure firme — leio todos os campos (demora um pouco mais).';
   try{ await v.play(); }catch(e){}
   const det = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['code_128','code_39','ean_13','ean_8','upc_a'] }) : null;
   if(!det){
@@ -997,7 +1023,7 @@ async function escanearAoVivo(){
   let candidato = '', confirmacoes = 0, ultimoDetect = 0, detectando = false;
   async function loop(ts){
     if(!liveStream || liveDone) return;
-    if(!detectando && v.readyState >= 2 && ts - ultimoDetect >= 140){
+    if(!detectando && v.readyState >= 2 && ts - ultimoDetect >= 80){
       ultimoDetect = ts; detectando = true;
       try{
         const codes = await det.detect(v);
@@ -1201,8 +1227,9 @@ async function prepararImagem(file, opts){
   const cy1 = Math.round(bmp.height * (opts.cropY1 || 1));
   const ch = Math.max(1, cy1 - cy0);
   let scale = opts.ampliar || 1;
-  if(bmp.width * scale < 1600) scale = Math.min(2.5, 1600 / bmp.width);
-  else if(bmp.width * scale > 2200) scale = 2200 / bmp.width;
+  const maxW = opts.maxW || 2000;
+  if(bmp.width * scale < 1400) scale = Math.min(2.5, 1400 / bmp.width);
+  else if(bmp.width * scale > maxW) scale = maxW / bmp.width;
   const cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.round(bmp.width * scale)); cv.height = Math.max(1, Math.round(ch * scale));
   const ctx = cv.getContext('2d'); ctx.drawImage(bmp, 0, cy0, bmp.width, ch, 0, 0, cv.width, cv.height);
@@ -1238,17 +1265,18 @@ async function prepararImagem(file, opts){
 }
 // Tentativa 0 = normal (PSM 6); 1 = invertida, para o pedido branco sobre
 // preto (PSM 6); 2 = binarizada em preto e branco puro (PSM 11, texto espalhado).
-async function ocrTexto(file, tentativa){
-  if(tentativa === 1){ const blob = await prepararImagem(file, { inverter: true }); return ocrComWorker(blob, 6); }
-  if(tentativa === 2){ const blob = await prepararImagem(file, { binarizar: true }); return ocrComWorker(blob, 11); }
-  if(tentativa === 3){ const blob = await prepararImagem(file, { binarizar: true, inverter: true }); return ocrComWorker(blob, 11); }
-  if(tentativa === 4){ const blob = await prepararImagem(file, { cinza: true }); return ocrComWorker(blob, 11); }
-  const blob = await prepararImagem(file, { cinza: true }); return ocrComWorker(blob, 6);
+async function ocrTexto(file, tentativa, rapido){
+  const maxW = rapido ? 1500 : 2000; // imagem menor = OCR bem mais rápido
+  if(tentativa === 1){ const blob = await prepararImagem(file, { inverter: true, maxW }); return ocrComWorker(blob, 6); }
+  if(tentativa === 2){ const blob = await prepararImagem(file, { binarizar: true, maxW }); return ocrComWorker(blob, 11); }
+  if(tentativa === 3){ const blob = await prepararImagem(file, { binarizar: true, inverter: true, maxW }); return ocrComWorker(blob, 11); }
+  if(tentativa === 4){ const blob = await prepararImagem(file, { cinza: true, maxW }); return ocrComWorker(blob, 11); }
+  const blob = await prepararImagem(file, { cinza: true, maxW }); return ocrComWorker(blob, 6);
 }
 // Faixas da etiqueta ampliadas: o pedido branco-sobre-preto e as linhas
 // miúdas (separador/conferente/data) leem melhor recortados e maiores.
 async function ocrFaixa(file, y0, y1, opts, psm){
-  const blob = await prepararImagem(file, Object.assign({ cropY0:y0, cropY1:y1, ampliar:1.6 }, opts || {}));
+  const blob = await prepararImagem(file, Object.assign({ cropY0:y0, cropY1:y1, ampliar:1.6, maxW:1600 }, opts || {}));
   return ocrComWorker(blob, psm || 6);
 }
 // Lê a etiqueta em até 3 tentativas e junta os campos: cada tentativa pode
@@ -1276,13 +1304,16 @@ async function lerTextoEtiqueta(file, osConhecida, opts){ opts = opts || {};
   // Sem parar cedo: antes, pedido+O.S.+cliente encerrava e bairro/volumes/
   // data/separador/conferente ficavam de fora. Só para com tudo lido.
   for(let t=0; t<(opts.tentativas || 5); t++){
+    if(opts.limite && Date.now() > opts.limite) break;
     let texto = '';
-    try{ texto = await ocrTexto(file, t); }catch(e){ continue; }
+    try{ texto = await ocrTexto(file, t, opts.rapido); }catch(e){ continue; }
     const l = parseEtiquetaTexto(texto);
     leituras.push(l);
     melhor = mesclarLeitura(melhor, l);
+    // Rápido: essencial (pedido+cliente+volumes) saiu, para na hora.
+    if(opts.rapido && melhor.pedido.length===9 && melhor.cliente && melhor.volumes) break;
     if(pontuarLeitura(melhor) >= 8 && melhor.pedido.length===9) break;
-    if(t >= 2 && pontuarLeitura(melhor) >= 7 && melhor.pedido.length===9) break;
+    if(t >= 1 && pontuarLeitura(melhor) >= 7 && melhor.pedido.length===9) break;
   }
   if(opts.faixas !== false && melhor.pedido.length !== 9){
     // Pedido é branco sobre preto: procura só ele, faixa a faixa, invertido.
@@ -1543,7 +1574,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
   aplicarModoRapido();
   preencherDataAgora();
   enxugarFotosSalvas();
-  setTimeout(()=>{ getOcrWorker().catch(()=>{}); }, 1500); // aquece o OCR em segundo plano
+  atualizarBotaoModoScan();
+  setTimeout(()=>{ getOcrWorker().catch(()=>{}); }, 300); // aquece o OCR em segundo plano
   document.querySelectorAll('.tab[data-status]').forEach(t=>t.onclick=()=>{ filter.status=t.dataset.status; syncTabs(); render(); });
   $('oldestFirstBtn').onclick = e => { filter.oldestFirst=!filter.oldestFirst; e.currentTarget.textContent = filter.oldestFirst ? 'Mais antigos primeiro ✓' : 'Mais recentes primeiro ✓'; e.currentTarget.setAttribute('aria-pressed', filter.oldestFirst); render(); };
   $('search').oninput = e => { filter.search=e.target.value; renderOrders(); };
@@ -1618,6 +1650,25 @@ document.addEventListener('DOMContentLoaded', ()=>{
   });
   $('scanLabelBtn').onclick = ()=>{ $('scanLabelInput').click(); };
   $('liveScanBtn').onclick = ()=>{ escanearAoVivo(); };
+  $('scanModeBtn').onclick = ()=>{
+    scanModoRapido = !scanModoRapido;
+    try{ localStorage.setItem('scanModo', scanModoRapido ? 'rapido' : 'completa'); }catch(e){}
+    atualizarBotaoModoScan();
+    $('scanStatus').textContent = scanModoRapido
+      ? '⚡ Modo Rápido ligado: ao vivo lê O.S., pedido, cliente e volumes e para — feito para muita carga.'
+      : '🔎 Modo Completa ligado: ao vivo lê todos os campos (bairro, data/hora, separador, conferente), demora um pouco mais.';
+  };
+  $('scanNextBtn').onclick = ()=>{
+    const obrigatorios = ['osNumber','orderNumber','clientName','volumes','labelAt'];
+    const faltando = obrigatorios.find(id=>!$(id).value.trim());
+    if(faltando){ document.getElementById('formPanel').scrollIntoView(); $(faltando).focus();
+      $('scanStatus').textContent = 'Falta completar o campo destacado antes de registrar — depois toque de novo em “Registrar e escanear outra”.'; return; }
+    const antes = state.orders.length;
+    const form = document.getElementById('orderForm');
+    if(form.requestSubmit) form.requestSubmit($('submitBtn')); else $('submitBtn').click();
+    if(state.orders.length > antes){ $('scanNextBtn').hidden = true; escanearAoVivo(); }
+    // Se não registrou (duplicata/número suspeito), o aviso já apareceu na tela.
+  };
   $('stopLiveBtn').onclick = ()=>{ pararLive(); $('scanStatus').textContent = 'Câmera parada. Use a foto se preferir.'; };
   $('torchBtn').onclick = ()=>{ alternarLanterna(); };
   $('captureLiveBtn').onclick = ()=>{ if(liveStream && !liveCapturando) finalizarLeituraLive('', true); };
@@ -1698,7 +1749,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
       separadorName:$('separadorName').value.trim(), labelPhoto:labelPhotoData, proofPhoto:null,
       status:'na_doca', shippedAt:null, returnReason:'', returnedAt:null };
     state.orders.push(order); save(state); e.target.reset(); preencherDataAgora(); labelPhotoData=null; render();
-    alert('Pedido registrado na doca.');
+    mostrarToast('✅ Pedido registrado na doca — ' + order.clientName);
   });
   $('batchBtn').onclick = ()=>{
     const linhas = $('batchList').value.split(/\n+/).map(s=>s.trim()).filter(Boolean);

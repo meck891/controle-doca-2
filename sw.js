@@ -1,6 +1,6 @@
 /* Controle de Docas — funcionamento sem internet.
    Guarda a página no aparelho e atualiza em segundo plano quando há sinal. */
-const CACHE = 'controle-de-docas-v1';
+const CACHE = 'controle-de-docas-v2';
 const ARQUIVOS = ['./', 'index.html', 'manifest.json', 'icon.svg'];
 
 self.addEventListener('install', e => {

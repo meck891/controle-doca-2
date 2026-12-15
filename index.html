@@ -196,6 +196,12 @@ dialog textarea{margin-top:4px}
 #toastText{flex:1}
 #toastUndo{background:var(--accent);color:var(--accent-ink);border:0;border-radius:9px;font-size:13px;font-weight:900;text-transform:uppercase;padding:9px 14px;flex-shrink:0}
 .hidden{display:none!important}
+/* Moldura-guia do escanear ao vivo: etiqueta dentro da moldura = leitura precisa */
+.live-wrap{position:relative;margin-top:8px;border-radius:12px;overflow:hidden;background:#111}
+.live-wrap video{width:100%;max-height:340px;object-fit:cover;display:block;background:#111}
+.live-guide{position:absolute;left:4%;right:4%;top:14%;bottom:14%;border:3px solid var(--accent);border-radius:12px;box-shadow:0 0 0 999px rgba(10,12,16,.45);pointer-events:none;transition:border-color .15s ease}
+.live-guide.ok{border-color:#2fbf71}
+.live-guide span{position:absolute;left:50%;transform:translateX(-50%);bottom:6px;background:rgba(10,12,16,.72);color:#fff;font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:99px;white-space:nowrap}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 </head>
@@ -289,8 +295,13 @@ dialog textarea{margin-top:4px}
         <button id="scanLabelBtn" type="button">📷 Ler etiqueta da foto</button>
         <button id="liveScanBtn" type="button">🎥 Escanear ao vivo</button>
         <button id="stopLiveBtn" type="button" hidden>Parar câmera</button>
+        <button id="torchBtn" type="button" hidden>🔦 Lanterna</button>
+        <button id="captureLiveBtn" type="button" hidden>📸 Capturar e ler</button>
       </div>
-      <video id="liveVideo" autoplay playsinline muted hidden style="width:100%;max-height:260px;background:#111;border-radius:8px;margin-top:8px;"></video>
+      <div class="live-wrap" id="liveWrap" hidden>
+        <video id="liveVideo" autoplay playsinline muted></video>
+        <div class="live-guide" id="liveGuide"><span>etiqueta inteira aqui dentro</span></div>
+      </div>
       <input id="scanLabelInput" type="file" accept="image/*" capture="environment" hidden>
       <p class="note" id="scanStatus">A foto lê o código de barras (O.S. na hora) e o texto impresso: pedido, O.S., nome do cliente, bairro, volumes (total do pedido — número da direita de “X of Y”), data/hora da etiqueta e os nomes do conferente e do separador. O texto precisa de internet e pode errar — confira tudo antes de registrar.</p>
       <label class="optional" for="pasteLabelText">Colar texto da etiqueta (do Google Lens)</label>
@@ -822,76 +833,192 @@ function beep(freq, dur){
 }
 function beepErro(){ beep(220, 0.3); try{ if(navigator.vibrate) navigator.vibrate([80,60,80]); }catch(e){} }
 
-// ---- Escanear etiqueta ao vivo (câmera) ----
-// Código de barras lido na hora pelo aparelho; depois UMA foto do quadro
-// é lida para o pedido, igual ao fluxo por foto. Sem internet não lê texto.
-let liveStream = null, liveRaf = null, liveDone = false;
+// ---- Escanear etiqueta ao vivo (câmera) — SCAN_PRECISO_V2 ----
+// Precisão: (1) a O.S. do código de barras só vale depois de lida 2x igual;
+// (2) em vez de UMA foto (que pode sair tremida), captura uma rajada de
+// quadros, mede a nitidez de cada um e lê o texto nos mais nítidos;
+// (3) o pedido é votado entre os quadros e número com tamanho errado NÃO
+// é preenchido — pede para reposicionar em vez de gravar número errado.
+let liveStream = null, liveRaf = null, liveDone = false, liveTrack = null, liveTorchOn = false, liveCapturando = false;
 async function pararLive(){
   if(liveRaf) cancelAnimationFrame(liveRaf); liveRaf = null;
   if(liveStream){ liveStream.getTracks().forEach(t=>t.stop()); liveStream = null; }
-  const v = $('liveVideo'); if(v){ v.hidden = true; v.srcObject = null; }
-  $('stopLiveBtn').hidden = true; $('liveScanBtn').hidden = false;
+  liveTrack = null; liveTorchOn = false; liveCapturando = false;
+  const v = $('liveVideo'); if(v) v.srcObject = null;
+  $('liveWrap').hidden = true;
+  $('liveGuide').classList.remove('ok');
+  $('stopLiveBtn').hidden = true; $('torchBtn').hidden = true; $('captureLiveBtn').hidden = true;
+  $('liveScanBtn').hidden = false;
 }
 function abrirFotoEtiqueta(){ try{ $('scanLabelInput').click(); }catch(e){} }
+function esperarLive(ms){ return new Promise(res=>setTimeout(res, ms)); }
+// Nitidez = variação do laplaciano no recorte central (quadro tremido pontua baixo).
+function nitidezQuadro(v){
+  try{
+    const w = 320, h = Math.max(1, Math.round(v.videoHeight * w / v.videoWidth));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(v, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const g = new Float32Array(w*h);
+    for(let j=0,i=0;j<w*h;j++,i+=4) g[j] = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2];
+    let soma=0, soma2=0, n=0;
+    for(let y=1;y<h-1;y++) for(let x=1;x<w-1;x++){
+      const k=y*w+x, lap = 4*g[k]-g[k-1]-g[k+1]-g[k-w]-g[k+w];
+      soma+=lap; soma2+=lap*lap; n++;
+    }
+    const media=soma/n; return soma2/n - media*media;
+  }catch(e){ return 0; }
+}
+function capturarQuadroLive(v, recortarGuia){
+  const vw=v.videoWidth, vh=v.videoHeight;
+  let sx=0, sy=0, sw=vw, sh=vh;
+  if(recortarGuia){ sx=Math.round(vw*0.04); sw=Math.round(vw*0.92); sy=Math.round(vh*0.14); sh=Math.round(vh*0.72); }
+  const escala = Math.min(1, 1920/sw);
+  const cv=document.createElement('canvas');
+  cv.width=Math.max(1,Math.round(sw*escala)); cv.height=Math.max(1,Math.round(sh*escala));
+  cv.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+  return new Promise(res=>cv.toBlob(res,'image/jpeg',0.92));
+}
+// Rajada: 4 quadros espaçados; devolve ordenados do mais nítido ao menos nítido.
+async function capturarRajadaLive(v){
+  const quadros=[];
+  for(let i=0;i<4;i++){
+    if(!liveStream) break;
+    const score = nitidezQuadro(v);
+    const recorte = await capturarQuadroLive(v, true);
+    const inteiro = await capturarQuadroLive(v, false);
+    if(recorte) quadros.push({ score: score, recorte: recorte, inteiro: inteiro || recorte });
+    if(i<3) await esperarLive(220);
+  }
+  quadros.sort((a,b)=>b.score-a.score);
+  return quadros;
+}
+// Lê o texto nos quadros mais nítidos e vota o pedido entre eles.
+async function lerRajadaLive(quadros, osConhecida){
+  let ach = { pedido:'', os: osConhecida||'', cliente:'', bairro:'', volumes:'', labelAt:'', separador:'', conferente:'' };
+  const pedidos=[];
+  const quantos = Math.min(quadros.length, 2);
+  for(let i=0;i<quantos;i++){
+    let l=null;
+    try{ l = await lerTextoEtiqueta(quadros[i].recorte, osConhecida); }catch(e){}
+    if(l){ pedidos.push(l.pedido); ach = mesclarLeitura(ach, l); }
+  }
+  let votado = votarNumero(pedidos, [9]);
+  const validos = pedidos.filter(x=>x && x.length===9);
+  if(validos.length===2 && validos[0]!==validos[1] && quadros.length>2){
+    // Empate entre dois quadros: o terceiro desempata.
+    try{
+      const l3 = await lerTextoEtiqueta(quadros[2].recorte, osConhecida);
+      if(l3){ pedidos.push(l3.pedido); ach = mesclarLeitura(ach, l3); votado = votarNumero(pedidos,[9]); }
+    }catch(e){}
+  }
+  if(votado) ach.pedido = votado;
+  if(osConhecida) ach.os = osConhecida;
+  return ach;
+}
+async function finalizarLeituraLive(os, manual){
+  if(liveCapturando) return;
+  liveCapturando = true; liveDone = true;
+  const st = $('scanStatus'), v = $('liveVideo');
+  st.textContent = (os ? 'O.S. ' + os + ' confirmada. ' : '') + 'Segure firme — capturando os quadros mais nítidos da etiqueta…';
+  const quadros = await capturarRajadaLive(v);
+  pararLive();
+  if(!quadros.length){ beepErro(); st.textContent='Não consegui capturar a imagem. Tente de novo ou use a foto.'; return; }
+  salvarFotoEtiqueta(quadros[0].inteiro);
+  st.textContent = 'Lendo o pedido e os dados nos quadros mais nítidos…';
+  let ach = { pedido:'', os: os||'' };
+  try{ ach = await lerRajadaLive(quadros, os); }catch(e){}
+  if(os) ach.os = os;
+  // Número com tamanho errado não é preenchido: melhor pedir reposicionar
+  // do que registrar pedido errado na doca.
+  let pedidoRejeitado = '';
+  if(ach.pedido && ach.pedido.length!==9){ pedidoRejeitado = ach.pedido; ach.pedido=''; }
+  if(ach.volumes && Number(ach.volumes) > 10000) ach.volumes='';
+  const lidos = preencherDaEtiqueta(ach);
+  if(ach.pedido && ach.os){ beep(880,0.15); st.textContent='Lido ao vivo: ' + lidos.join(' · ') + '. Confira antes de registrar.'; }
+  else if(ach.os && !ach.pedido){
+    beepErro();
+    st.textContent = 'O.S. ' + ach.os + ' lida, mas o pedido não saiu com 9 dígitos' + (pedidoRejeitado ? ' (li “' + pedidoRejeitado + '”, não confiei)' : '') + '. Toque em “Escanear ao vivo”, enquadre a etiqueta inteira na moldura, aproxime mais e segure firme — ou digite o pedido à mão.';
+  } else if(lidos.length){ st.textContent='Li só: ' + lidos.join(' · ') + ' — complete o resto à mão ou escaneie de novo.'; }
+  else { beepErro(); st.textContent='Não consegui ler com segurança. Enquadre a etiqueta inteira na moldura amarela, aproxime, segure firme e tente de novo — ou use a foto.'; }
+}
+async function alternarLanterna(){
+  if(!liveTrack) return;
+  try{
+    liveTorchOn = !liveTorchOn;
+    await liveTrack.applyConstraints({ advanced: [{ torch: liveTorchOn }] });
+    $('torchBtn').textContent = liveTorchOn ? '🔦 Lanterna ligada' : '🔦 Lanterna';
+  }catch(e){ liveTorchOn=false; $('scanStatus').textContent='Este aparelho não liberou a lanterna para a página.'; }
+}
 async function escanearAoVivo(){
   const st = $('scanStatus');
-  // A câmera ao vivo só funciona numa página aberta em HTTPS. Quando o
-  // arquivo é aberto pelo WhatsApp (endereço content://), o navegador
-  // bloqueia a câmera — nesse caso caímos para a foto, que abre a câmera
-  // do celular do mesmo jeito e lê pedido e O.S.
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     st.textContent = 'A câmera ao vivo não abre por aqui (página aberta pelo WhatsApp). Abri a câmera pela foto — tire a foto da etiqueta que eu leio pedido e O.S. Para o ao vivo funcionar, abra o link da página no Chrome.';
     abrirFotoEtiqueta(); return;
   }
   try{
-    liveStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
-    try{ const tr = liveStream.getVideoTracks()[0]; if(tr && tr.applyConstraints) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); }catch(e){}
+    try{
+      liveStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 }, frameRate: { ideal: 30 } } });
+    }catch(e1){
+      liveStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    }
+    liveTrack = liveStream.getVideoTracks()[0] || null;
+    if(liveTrack && liveTrack.applyConstraints){
+      // Foco/exposição/balanço contínuos: um por vez, falha de um não bloqueia os outros.
+      for(const adv of [{ focusMode:'continuous' }, { exposureMode:'continuous' }, { whiteBalanceMode:'continuous' }]){
+        try{ await liveTrack.applyConstraints({ advanced:[adv] }); }catch(e){}
+      }
+    }
   }catch(e){
     st.textContent = 'Não consegui abrir a câmera ao vivo — o navegador bloqueia a câmera quando a página é aberta pelo WhatsApp. Abri a câmera pela foto — tire a foto da etiqueta. Para o ao vivo funcionar, abra o link da página no Chrome e permita a câmera.';
     abrirFotoEtiqueta(); return;
   }
-  liveDone = false;
-  const v = $('liveVideo'); v.srcObject = liveStream; v.hidden = false;
-  $('liveScanBtn').hidden = true; $('stopLiveBtn').hidden = false;
-  st.textContent = 'Aponte a câmera para o código de barras da etiqueta…';
+  liveDone = false; liveCapturando = false; liveTorchOn = false;
+  const v = $('liveVideo'); v.srcObject = liveStream;
+  $('liveWrap').hidden = false;
+  $('liveGuide').classList.remove('ok');
+  $('liveScanBtn').hidden = true; $('stopLiveBtn').hidden = false; $('captureLiveBtn').hidden = false;
+  try{
+    const caps = liveTrack && liveTrack.getCapabilities ? liveTrack.getCapabilities() : null;
+    $('torchBtn').hidden = !(caps && caps.torch);
+    $('torchBtn').textContent = '🔦 Lanterna';
+  }catch(e){ $('torchBtn').hidden = true; }
+  st.textContent = 'Enquadre a etiqueta INTEIRA dentro da moldura amarela, aproxime até o código de barras e o número preto do pedido ficarem grandes, e segure firme. A O.S. é confirmada 2x antes de capturar.';
+  try{ await v.play(); }catch(e){}
   const det = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['code_128','code_39','ean_13','ean_8','upc_a'] }) : null;
-  async function loop(){
+  if(!det){
+    st.textContent = 'Este aparelho não lê código de barras ao vivo, mas dá para ler o texto: enquadre a etiqueta inteira na moldura, segure firme e toque em “📸 Capturar e ler”.';
+    return;
+  }
+  let candidato = '', confirmacoes = 0, ultimoDetect = 0, detectando = false;
+  async function loop(ts){
     if(!liveStream || liveDone) return;
-    try{
-      if(det){
+    if(!detectando && v.readyState >= 2 && ts - ultimoDetect >= 140){
+      ultimoDetect = ts; detectando = true;
+      try{
         const codes = await det.detect(v);
-        for(const c of codes){
-          const os = osFromBarcode(c.rawValue);
-          if(os){
-            liveDone = true;
-            $('osNumber').value = os; beep(880, 0.15);
-            st.textContent = 'O.S. ' + os + ' lida. Tirando uma foto da etiqueta para ler o pedido, o cliente, os volumes e a data…';
-            const cv = document.createElement('canvas');
-            const fw = Math.min(v.videoWidth, 1400), fh = Math.round(v.videoHeight * fw / v.videoWidth);
-            cv.width = fw; cv.height = fh;
-            cv.getContext('2d').drawImage(v, 0, 0, fw, fh);
-            const blob = await new Promise(res=>cv.toBlob(res, 'image/jpeg', 0.9));
-            pararLive();
-            if(blob){
-              salvarFotoEtiqueta(blob);
-              let ach = { pedido: '', os: os };
-              try{ ach = await lerTextoEtiqueta(blob); }catch(e){}
-              ach.os = os;
-              ach.os = os;
-              const lidos = preencherDaEtiqueta(ach);
-              if(ach.pedido){ st.textContent = 'Lido ao vivo: ' + lidos.join(' · ') + '. Confira antes de registrar.'; }
-              else { beepErro(); st.textContent = 'O.S. ' + os + ' lida, mas não achei o pedido na foto. Digite o pedido à mão.'; }
-            }
+        let osLida = '';
+        for(const c of codes){ const os = osFromBarcode(c.rawValue); if(os){ osLida = os; break; } }
+        if(osLida){
+          if(osLida === candidato) confirmacoes++; else { candidato = osLida; confirmacoes = 1; }
+          $('liveGuide').classList.add('ok');
+          if(confirmacoes >= 2){
+            detectando = false;
+            $('osNumber').value = candidato; beep(880, 0.15);
+            finalizarLeituraLive(candidato, false);
             return;
           }
+          st.textContent = 'O.S. ' + candidato + ' detectada — segure firme, confirmando…';
+        } else if(candidato){
+          $('liveGuide').classList.remove('ok');
         }
-      } else {
-        st.textContent = 'Este aparelho não lê código de barras ao vivo. Toque em “Parar câmera” e use a foto.';
-      }
-    }catch(e){}
+      }catch(e){}
+      detectando = false;
+    }
     liveRaf = requestAnimationFrame(loop);
   }
-  loop();
+  liveRaf = requestAnimationFrame(loop);
 }
 
 // ---- Leitura por foto (etiqueta e mapa) ----
@@ -936,7 +1063,11 @@ function ajustarPedido(d){
 function ajustarOs(d){
   // A O.S. impressa tem 6 ou 7 dígitos e nunca começa com zero; o zero
   // que aparece na leitura é enchimento do código de barras ou erro do OCR.
-  d = String(d||'').replace(/\D/g,'').replace(/^0+/,'');
+  d = String(d||'').replace(/\D/g,'');
+  // Forma com enchimento (0769776) + dígito vizinho juntado: valem as 7
+  // primeiras posições, sem o zero -> 769776, nunca 7697763.
+  if(d.length > 7 && d[0]==='0') return d.slice(0,7).replace(/^0+/,'');
+  d = d.replace(/^0+/,'');
   if(d.length > 7) return d.slice(0,7); // dígito juntado do vizinho
   return d;
 }
@@ -945,7 +1076,7 @@ function parseEtiquetaTexto(texto){
   const t = String(texto||'').replace(/0\.\s*S/g,'O.S').replace(/\b0S\b/g,'OS');
   const tn = normalizarNumeros(t); // só para os números; os nomes usam o texto original
   const ped = /(?:n\.?\s*ped\.?|pedido|ped\.?)\s*[:#\-]?\s*(\d[\d\s.]{5,}\d)/i.exec(tn);
-  const osM = /(?:O\.?\s*S\.?|\bOS\b|ordem de servi\w*)\s*[:#\-]?\s*(\d[\d\s.]{4,}\d)/i.exec(tn);
+  const osM = /(?:O\.?\s*S\.?|\bOS\b|ordem de servi\w*)\s*[:#\-]?\s*(\d[\d.]{4,}\d)/i.exec(tn);
   let pedido = ped ? ajustarPedido(ped[1]) : '';
   if(pedido.length < 8) pedido = '';
   if(!pedido){
@@ -1101,8 +1232,8 @@ function votarNumero(valores, tamanhos){
   for(const v in cont){ if(cont[v] > melhorN){ melhorN = cont[v]; melhorV = v; } }
   return melhorV;
 }
-async function lerTextoEtiqueta(file){
-  let melhor = { pedido:'', os:'', cliente:'', bairro:'', volumes:'', labelAt:'', separador:'', conferente:'' };
+async function lerTextoEtiqueta(file, osConhecida){
+  let melhor = { pedido:'', os: osConhecida || '', cliente:'', bairro:'', volumes:'', labelAt:'', separador:'', conferente:'' };
   const leituras = [];
   for(let t=0; t<3; t++){
     let texto = '';
@@ -1115,7 +1246,7 @@ async function lerTextoEtiqueta(file){
   }
   // Se as tentativas discordarem, vale o número de tamanho certo mais votado.
   melhor.pedido = votarNumero(leituras.map(l=>l.pedido), [9]) || melhor.pedido;
-  melhor.os = votarNumero(leituras.map(l=>l.os), [6,7]) || melhor.os;
+  melhor.os = osConhecida || votarNumero(leituras.map(l=>l.os), [6,7]) || melhor.os; // codigo de barras sempre vence o texto
   return melhor;
 }
 async function lerCodigoBarras(file){
@@ -1428,6 +1559,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('scanLabelBtn').onclick = ()=>{ $('scanLabelInput').click(); };
   $('liveScanBtn').onclick = ()=>{ escanearAoVivo(); };
   $('stopLiveBtn').onclick = ()=>{ pararLive(); $('scanStatus').textContent = 'Câmera parada. Use a foto se preferir.'; };
+  $('torchBtn').onclick = ()=>{ alternarLanterna(); };
+  $('captureLiveBtn').onclick = ()=>{ if(liveStream && !liveCapturando) finalizarLeituraLive('', true); };
   $('scanLabelInput').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) lerEtiqueta(f); e.target.value=''; });
   // Colar texto da etiqueta (copiado do Google Lens): usa o mesmo parser da
   // leitura por foto, sem precisar de OCR — o Lens lê melhor que a página.

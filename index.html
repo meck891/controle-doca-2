@@ -198,7 +198,7 @@ dialog textarea{margin-top:4px}
 .hidden{display:none!important}
 /* Moldura-guia do escanear ao vivo: etiqueta dentro da moldura = leitura precisa */
 .live-wrap{position:relative;margin-top:8px;border-radius:12px;overflow:hidden;background:#111}
-.live-wrap video{width:100%;max-height:340px;object-fit:cover;display:block;background:#111}
+.live-wrap video{width:100%;height:auto;object-fit:contain;display:block;background:#111}
 .live-guide{position:absolute;left:4%;right:4%;top:14%;bottom:14%;border:3px solid var(--accent);border-radius:12px;box-shadow:0 0 0 999px rgba(10,12,16,.45);pointer-events:none;transition:border-color .15s ease}
 .live-guide.ok{border-color:#2fbf71}
 .live-guide span{position:absolute;left:50%;transform:translateX(-50%);bottom:6px;background:rgba(10,12,16,.72);color:#fff;font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:99px;white-space:nowrap}
@@ -833,7 +833,7 @@ function beep(freq, dur){
 }
 function beepErro(){ beep(220, 0.3); try{ if(navigator.vibrate) navigator.vibrate([80,60,80]); }catch(e){} }
 
-// ---- Escanear etiqueta ao vivo (câmera) — SCAN_PRECISO_V2 ----
+// ---- Escanear etiqueta ao vivo (câmera) — SCAN_PRECISO_V3 ----
 // Precisão: (1) a O.S. do código de barras só vale depois de lida 2x igual;
 // (2) em vez de UMA foto (que pode sair tremida), captura uma rajada de
 // quadros, mede a nitidez de cada um e lê o texto nos mais nítidos;
@@ -855,10 +855,10 @@ function esperarLive(ms){ return new Promise(res=>setTimeout(res, ms)); }
 // Nitidez = variação do laplaciano no recorte central (quadro tremido pontua baixo).
 function nitidezQuadro(v){
   try{
-    const w = 320, h = Math.max(1, Math.round(v.videoHeight * w / v.videoWidth));
+    const w = 320, h = Math.max(1, Math.round(v.videoHeight * 0.72 * w / (v.videoWidth * 0.92)));
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const ctx = cv.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(v, 0, 0, w, h);
+    ctx.drawImage(v, v.videoWidth*0.04, v.videoHeight*0.14, v.videoWidth*0.92, v.videoHeight*0.72, 0, 0, w, h);
     const d = ctx.getImageData(0, 0, w, h).data;
     const g = new Float32Array(w*h);
     for(let j=0,i=0;j<w*h;j++,i+=4) g[j] = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2];
@@ -874,7 +874,7 @@ function capturarQuadroLive(v, recortarGuia){
   const vw=v.videoWidth, vh=v.videoHeight;
   let sx=0, sy=0, sw=vw, sh=vh;
   if(recortarGuia){ sx=Math.round(vw*0.04); sw=Math.round(vw*0.92); sy=Math.round(vh*0.14); sh=Math.round(vh*0.72); }
-  const escala = Math.min(1, 1920/sw);
+  const escala = Math.min(1, 2560/sw);
   const cv=document.createElement('canvas');
   cv.width=Math.max(1,Math.round(sw*escala)); cv.height=Math.max(1,Math.round(sh*escala));
   cv.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
@@ -882,37 +882,39 @@ function capturarQuadroLive(v, recortarGuia){
 }
 // Rajada: 4 quadros espaçados; devolve ordenados do mais nítido ao menos nítido.
 async function capturarRajadaLive(v){
+  await esperarLive(400); // foco/exposicao assentarem apos confirmar o codigo
   const quadros=[];
-  for(let i=0;i<4;i++){
+  for(let i=0;i<6;i++){
     if(!liveStream) break;
     const score = nitidezQuadro(v);
     const recorte = await capturarQuadroLive(v, true);
     const inteiro = await capturarQuadroLive(v, false);
     if(recorte) quadros.push({ score: score, recorte: recorte, inteiro: inteiro || recorte });
-    if(i<3) await esperarLive(220);
+    if(i<5) await esperarLive(180);
   }
   quadros.sort((a,b)=>b.score-a.score);
   return quadros;
 }
-// Lê o texto nos quadros mais nítidos e vota o pedido entre eles.
+// Lê o texto nos quadros mais nítidos, juntando os campos de todos:
+// para só quando pedido + maioria dos campos saíram, ou acabaram os quadros.
 async function lerRajadaLive(quadros, osConhecida){
   let ach = { pedido:'', os: osConhecida||'', cliente:'', bairro:'', volumes:'', labelAt:'', separador:'', conferente:'' };
   const pedidos=[];
-  const quantos = Math.min(quadros.length, 2);
+  const quantos = Math.min(quadros.length, 4);
   for(let i=0;i<quantos;i++){
     let l=null;
-    try{ l = await lerTextoEtiqueta(quadros[i].recorte, osConhecida); }catch(e){}
+    try{ l = await lerTextoEtiqueta(quadros[i].recorte, osConhecida, i===0 ? null : { tentativas:3, faixas:false }); }catch(e){}
     if(l){ pedidos.push(l.pedido); ach = mesclarLeitura(ach, l); }
+    if(ach.pedido.length===9 && pontuarLeitura(ach) >= 7) break;
   }
-  let votado = votarNumero(pedidos, [9]);
-  const validos = pedidos.filter(x=>x && x.length===9);
-  if(validos.length===2 && validos[0]!==validos[1] && quadros.length>2){
-    // Empate entre dois quadros: o terceiro desempata.
+  // Etiqueta fora da moldura: tenta o quadro inteiro mais nítido.
+  if(pontuarLeitura(ach) < 5 && quadros.length && quadros[0].inteiro){
     try{
-      const l3 = await lerTextoEtiqueta(quadros[2].recorte, osConhecida);
-      if(l3){ pedidos.push(l3.pedido); ach = mesclarLeitura(ach, l3); votado = votarNumero(pedidos,[9]); }
+      const l = await lerTextoEtiqueta(quadros[0].inteiro, osConhecida, { tentativas:3, faixas:false });
+      if(l){ pedidos.push(l.pedido); ach = mesclarLeitura(ach, l); }
     }catch(e){}
   }
+  const votado = votarNumero(pedidos, [9]);
   if(votado) ach.pedido = votado;
   if(osConhecida) ach.os = osConhecida;
   return ach;
@@ -936,7 +938,8 @@ async function finalizarLeituraLive(os, manual){
   if(ach.pedido && ach.pedido.length!==9){ pedidoRejeitado = ach.pedido; ach.pedido=''; }
   if(ach.volumes && Number(ach.volumes) > 10000) ach.volumes='';
   const lidos = preencherDaEtiqueta(ach);
-  if(ach.pedido && ach.os){ beep(880,0.15); st.textContent='Lido ao vivo: ' + lidos.join(' · ') + '. Confira antes de registrar.'; }
+  const faltam = [['pedido',ach.pedido],['cliente',ach.cliente],['bairro',ach.bairro],['volumes',ach.volumes],['data/hora',ach.labelAt],['separador',ach.separador],['conferente',ach.conferente]].filter(x=>!x[1]).map(x=>x[0]);
+  if(ach.pedido && ach.os){ beep(880,0.15); st.textContent='Lido ao vivo: ' + lidos.join(' · ') + '.' + (faltam.length ? ' Não li: ' + faltam.join(', ') + ' — escaneie de novo que o já lido fica, ou complete à mão.' : '') + ' Confira antes de registrar.'; }
   else if(ach.os && !ach.pedido){
     beepErro();
     st.textContent = 'O.S. ' + ach.os + ' lida, mas o pedido não saiu com 9 dígitos' + (pedidoRejeitado ? ' (li “' + pedidoRejeitado + '”, não confiei)' : '') + '. Toque em “Escanear ao vivo”, enquadre a etiqueta inteira na moldura, aproxime mais e segure firme — ou digite o pedido à mão.';
@@ -1088,33 +1091,57 @@ function parseEtiquetaTexto(texto){
   }
   if(!pedido){
     // OCR às vezes parte o pedido no meio: "9420 25085"
-    const partido = /\b(9\d{3})\s(\d{5})\b/.exec(tn) || /\b(9\d{4})\s(\d{4})\b/.exec(tn);
-    if(partido) pedido = partido[1] + partido[2];
+    const partido = /\b(9\d{3})\s(\d{5})\b/.exec(tn) || /\b(9\d{4})\s(\d{4})\b/.exec(tn) || /\b(9\d{2})\s(\d{3})\s(\d{3})\b/.exec(tn);
+    if(partido) pedido = partido.slice(1).join('');
+  }
+  if(!pedido){
+    // Pedido colado em letra do fundo preto, sem fronteira de palavra.
+    const colado = /(?<!\d)(9\d{8})(?!\d)/.exec(tn);
+    if(colado) pedido = colado[1];
   }
   let os = osM ? ajustarOs(osM[1]) : '';
   if(os.length < 5) os = '';
   // Cliente: linha "CLIENTE: NOME" (ou "CLIENTE NOME")
   let cliente = '';
-  const cli = /cliente\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
+  const cli = /cl[il1]ente\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
   if(cli){ cliente = limparNomeEtiqueta(cli[1]); }
   // Bairro: linha "BAIRRO: ADRIANOPOLIS"
   let bairro = '';
-  const bai = /bairro\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
+  const bai = /ba[il1]rro\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
   if(bai){ bairro = limparNomeEtiqueta(bai[1]); }
+  if(!bairro){
+    // Linha da praça também traz o bairro: "PRAÇA 23- ADRIANOPOLIS"
+    const pr = /pra[çc]a\s*\d*\s*[-–]\s*([^\n\r]+)/i.exec(t);
+    if(pr){ bairro = limparNomeEtiqueta(pr[1]); }
+  }
   // Volumes: total é o número da direita de "X of Y" (ex.: "82 of 83" = 83 vol.)
   let volumes = '';
-  const vol = /(\d{1,4})\s*(?:of|0f|de)\s*(\d{1,4})/i.exec(tn);
-  if(vol) volumes = vol[2];
+  const vol = /(\d{1,4})\s*(?:of|0f|o\s*f|de)\s*(\d{1,4})/i.exec(tn)
+    || /(\d{1,4})\s*\/\s*(\d{1,4})(?!\s*\/\s*\d{2,4})/.exec(tn);
+  if(vol && Number(vol[2]) >= Number(vol[1])) volumes = vol[2];
   // Data e hora da etiqueta: "08/12/2026 08:29" -> "2026-12-08T08:29"
   let labelAt = '';
-  const dt = /(\d{2})\/(\d{2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::\d{2})?/.exec(tn);
-  if(dt) labelAt = dt[3] + '-' + dt[2] + '-' + dt[1] + 'T' + String(dt[4]).padStart(2, '0') + ':' + dt[5];
+  const dt = /(\d{2})[\/\-.](\d{2})[\/\-.](\d{4}|\d{2})\D{0,12}?(\d{1,2})[:h.](\d{2})(?::\d{2})?/.exec(tn);
+  if(dt){
+    const ano = dt[3].length===2 ? '20'+dt[3] : dt[3];
+    if(Number(dt[1])<=31 && Number(dt[2])<=12 && Number(dt[4])<=23 && Number(dt[5])<=59)
+      labelAt = ano + '-' + dt[2] + '-' + dt[1] + 'T' + String(dt[4]).padStart(2, '0') + ':' + dt[5];
+  }
   // Separador e conferente: "Separador: 623 - RANOR DUARTE C" / "Conferente: 480 - VICTOR DAVID S"
   let separador = '', conferente = '';
-  const sep = /separador\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
+  const sep = /separad\w*\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
   if(sep){ separador = limparNomeEtiqueta(sep[1]); }
-  const conf = /conferente\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
+  const conf = /conferent\w*\s*[:#\-]?\s*([^\n\r]+)/i.exec(t);
   if(conf){ conferente = limparNomeEtiqueta(conf[1]); }
+  if(!separador || !conferente){
+    // Linhas "602 - GABRIEL REYES" sem o rótulo legível: na etiqueta o
+    // separador vem antes do conferente.
+    const codigos = [...t.matchAll(/\b(\d{3})\s*-\s*([A-Za-zÀ-ú][A-Za-zÀ-ú .']{2,})/g)]
+      .map(m=>m[1] + ' - ' + limparNomeEtiqueta(m[2])).filter(x=>x.length>7);
+    if(!separador && codigos[0] && codigos[0]!==conferente) separador = codigos[0];
+    if(!conferente && codigos[1] && codigos[1]!==separador) conferente = codigos[1];
+    if(!conferente && codigos[0] && separador && codigos[0]!==separador) conferente = codigos[0];
+  }
   return { pedido: pedido, os: os, cliente: cliente, bairro: bairro, volumes: volumes, labelAt: labelAt, separador: separador, conferente: conferente };
 }
 function preencherDaEtiqueta(ach){
@@ -1170,12 +1197,15 @@ async function prepararImagem(file, opts){
   const bmp = await createImageBitmap(file);
   // Foto pequena (texto miúdo) é ampliada até 1400px; foto grande é
   // reduzida até 1800px. Texto muito pequeno é o que mais faz o OCR errar.
-  let scale = 1;
-  if(bmp.width < 1400) scale = Math.min(2, 1400 / bmp.width);
-  else if(bmp.width > 1800) scale = 1800 / bmp.width;
+  const cy0 = Math.round(bmp.height * (opts.cropY0 || 0));
+  const cy1 = Math.round(bmp.height * (opts.cropY1 || 1));
+  const ch = Math.max(1, cy1 - cy0);
+  let scale = opts.ampliar || 1;
+  if(bmp.width * scale < 1600) scale = Math.min(2.5, 1600 / bmp.width);
+  else if(bmp.width * scale > 2200) scale = 2200 / bmp.width;
   const cv = document.createElement('canvas');
-  cv.width = Math.max(1, Math.round(bmp.width * scale)); cv.height = Math.max(1, Math.round(bmp.height * scale));
-  const ctx = cv.getContext('2d'); ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+  cv.width = Math.max(1, Math.round(bmp.width * scale)); cv.height = Math.max(1, Math.round(ch * scale));
+  const ctx = cv.getContext('2d'); ctx.drawImage(bmp, 0, cy0, bmp.width, ch, 0, 0, cv.width, cv.height);
   const img = ctx.getImageData(0, 0, cv.width, cv.height);
   const n = cv.width * cv.height;
   const g = new Uint8ClampedArray(n);
@@ -1195,7 +1225,7 @@ async function prepararImagem(file, opts){
       const v = wB*wF*(mB-mF)*(mB-mF);
       if(v > melhor){ melhor = v; limiar = i; }
     }
-    for(let j=0;j<n;j++){ const v = g[j] > limiar ? 255 : 0; const p=j*4; img.data[p]=img.data[p+1]=img.data[p+2]=v; }
+    for(let j=0;j<n;j++){ let v = g[j] > limiar ? 255 : 0; if(opts.inverter) v = 255 - v; const p=j*4; img.data[p]=img.data[p+1]=img.data[p+2]=v; }
   } else {
     for(let j=0;j<n;j++){
       let v = opts.inverter ? 255 - g[j] : (g[j]-128)*1.4+128;
@@ -1211,7 +1241,15 @@ async function prepararImagem(file, opts){
 async function ocrTexto(file, tentativa){
   if(tentativa === 1){ const blob = await prepararImagem(file, { inverter: true }); return ocrComWorker(blob, 6); }
   if(tentativa === 2){ const blob = await prepararImagem(file, { binarizar: true }); return ocrComWorker(blob, 11); }
+  if(tentativa === 3){ const blob = await prepararImagem(file, { binarizar: true, inverter: true }); return ocrComWorker(blob, 11); }
+  if(tentativa === 4){ const blob = await prepararImagem(file, { cinza: true }); return ocrComWorker(blob, 11); }
   const blob = await prepararImagem(file, { cinza: true }); return ocrComWorker(blob, 6);
+}
+// Faixas da etiqueta ampliadas: o pedido branco-sobre-preto e as linhas
+// miúdas (separador/conferente/data) leem melhor recortados e maiores.
+async function ocrFaixa(file, y0, y1, opts, psm){
+  const blob = await prepararImagem(file, Object.assign({ cropY0:y0, cropY1:y1, ampliar:1.6 }, opts || {}));
+  return ocrComWorker(blob, psm || 6);
 }
 // Lê a etiqueta em até 3 tentativas e junta os campos: cada tentativa pode
 // acertar um campo que a outra errou. Para cedo quando já achou o essencial.
@@ -1232,21 +1270,43 @@ function votarNumero(valores, tamanhos){
   for(const v in cont){ if(cont[v] > melhorN){ melhorN = cont[v]; melhorV = v; } }
   return melhorV;
 }
-async function lerTextoEtiqueta(file, osConhecida){
+async function lerTextoEtiqueta(file, osConhecida, opts){ opts = opts || {};
   let melhor = { pedido:'', os: osConhecida || '', cliente:'', bairro:'', volumes:'', labelAt:'', separador:'', conferente:'' };
   const leituras = [];
-  for(let t=0; t<3; t++){
+  // Sem parar cedo: antes, pedido+O.S.+cliente encerrava e bairro/volumes/
+  // data/separador/conferente ficavam de fora. Só para com tudo lido.
+  for(let t=0; t<(opts.tentativas || 5); t++){
     let texto = '';
     try{ texto = await ocrTexto(file, t); }catch(e){ continue; }
     const l = parseEtiquetaTexto(texto);
     leituras.push(l);
     melhor = mesclarLeitura(melhor, l);
-    if(pontuarLeitura(melhor) >= 8 && melhor.pedido.length===9 && osTamanhoCerto(melhor.os)) break;
-    if(t === 0 && melhor.pedido.length===9 && osTamanhoCerto(melhor.os) && melhor.cliente) break;
+    if(pontuarLeitura(melhor) >= 8 && melhor.pedido.length===9) break;
+    if(t >= 2 && pontuarLeitura(melhor) >= 7 && melhor.pedido.length===9) break;
   }
-  // Se as tentativas discordarem, vale o número de tamanho certo mais votado.
+  if(opts.faixas !== false && melhor.pedido.length !== 9){
+    // Pedido é branco sobre preto: procura só ele, faixa a faixa, invertido.
+    for(const faixa of [[0,0.45],[0.3,0.72],[0.55,1]]){
+      try{
+        const l = parseEtiquetaTexto(await ocrFaixa(file, faixa[0], faixa[1], { binarizar:true, inverter:true }, 11));
+        leituras.push(l);
+        if(l.pedido.length===9){ melhor.pedido = l.pedido; break; }
+      }catch(e){}
+    }
+  }
+  if(opts.faixas !== false && pontuarLeitura(melhor) < 8){
+    // Metades ampliadas para as linhas miúdas que a leitura inteira perde.
+    for(const faixa of [[0,0.55],[0.45,1]]){
+      try{
+        const l = parseEtiquetaTexto(await ocrFaixa(file, faixa[0], faixa[1], { binarizar:true }, 6));
+        leituras.push(l);
+        melhor = mesclarLeitura(melhor, l);
+        if(pontuarLeitura(melhor) >= 8 && melhor.pedido.length===9) break;
+      }catch(e){}
+    }
+  }
   melhor.pedido = votarNumero(leituras.map(l=>l.pedido), [9]) || melhor.pedido;
-  melhor.os = osConhecida || votarNumero(leituras.map(l=>l.os), [6,7]) || melhor.os; // codigo de barras sempre vence o texto
+  melhor.os = osConhecida || votarNumero(leituras.map(l=>l.os), [6,7]) || melhor.os;
   return melhor;
 }
 async function lerCodigoBarras(file){
